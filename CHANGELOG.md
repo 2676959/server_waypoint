@@ -44,7 +44,7 @@ A feature release: private waypoints saved on the server, local waypoints saved 
 
 ### Notifications
 
-- **Waypoint update notifications** under **Client Settings → Waypoint Manager** confirms Shared or Private waypoint and list changes after your client applies them: **Off** (the default), **Chat** or **Toast**. Chat lines use the same clickable references as server announcements.
+- **Waypoint update notifications** under **Client Settings → Waypoint Manager** confirms Shared or Private waypoint and list changes after your client applies them: **Off** (the default), **Chat** or **Toast**. Chat lines use the same clickable references as server announcements. Toasts use the same wording, show the waypoint's icon or initials and name the waypoint or list as chat does. The host of a singleplayer or LAN world is notified of Shared changes too, including changes other players make.
 - **Waypoint sync notifications** under **Map mods** shows Xaero's Minimap and VoxelMap sync results as **Chat** (the default), **Toast** or **Off**. When both map mods are synced, one message covers both.
 - Edits to Shared waypoints made in the waypoint manager are announced like command edits.
 

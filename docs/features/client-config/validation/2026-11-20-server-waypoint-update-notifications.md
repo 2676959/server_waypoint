@@ -96,3 +96,56 @@ The six client locales passed the Chat and Toast argument checks.
 The native evidence is `/tmp/sw-shared-operations.B6ODyY/candidate/evidence.log`. The same
 production JAR ran on all three processes with SHA-256
 `ef898d676d03e4709dfaadf7f418828432b54c66c2d95f6c623ccfbbf366ae52`.
+
+## Toast wording, icon and integrated host (2026-11-26)
+
+Three pre-release changes. Toasts now use the Chat verbs in every locale: the update toasts said
+"edited" where Chat says "updated". A waypoint toast now shows the waypoint's icon, or its initials
+badge, in place of the compass. Its text names the waypoint or list as Chat does: white, with
+formatting applied, among gray text. Before this change, a JSON display name appeared raw in the toast.
+
+The host of a singleplayer or LAN world received no confirmation of Shared changes. The host's client
+reads the integrated server's Shared model, so `onWaypointModification` and `onWaypointListUpdate`
+return early for Shared updates. The integrated success hooks in `WaypointServerMod` refreshed the
+manager and map mods but never notified. Private updates still reached the host as packets. Each
+of those hooks now confirms its change to the host through `WaypointClientMod`, gated on the same
+`SYNC_FINISHED` state as received updates. The hooks have the removed waypoint's snapshot, which a
+REMOVE packet doesn't carry.
+
+New tests:
+
+- `ClientConfigTranslationTest.waypointUpdateToastsUseTheirChatVerbs` pins each locale's toast verb to
+  its Chat verb for all seven actions.
+- `WaypointUpdateFeedbackTest` checks the toast's key, gray text, white name without click or hover,
+  parsed formatting and the quoted identifier for a blank name. These conversions need the registries,
+  so like the Chat checks they run on Fabric only.
+- `ClientManualDownloadTest.integratedSharedChangesNotifyTheHostOncePerMutation` drives the real
+  `WaypointServerMod` with `runsWithClient` on. It expects one confirmation for each of the seven actions
+  and none for a rejected list removal.
+
+All four failed before the change for the reasons above. Afterwards the full Fabric 26.1.2 suite passed
+1,252 tests with none skipped. The three classes passed on Fabric 1.20.1, 1.21.11 and 26.3, Forge 1.20.1,
+1.21.6 and 26.3, and NeoForge 1.20.2, 1.21.11 and 26.3. On Forge and NeoForge the integrated host test
+ran; the skips there are the existing world-creation and registry guards. Main and test sources compiled
+for all 41 mods targets.
+
+A real Fabric 26.1.2 client hosted a fresh singleplayer world with `runsWithClient` true. It ran the
+working tree's production JAR, `server_waypoint-4.1.0-fabric-mc26.1-26.1.2.jar`, with SHA-256
+`d88f2dcdab8cd9fcefaf268527c99c7bbb8df917fcd92f06f2c492aee12c0de8`. The probe ran every change as the
+integrated server's console, so the host player never made the change. The `live-game-test` harness
+logged each visible toast's icon and colour-marked text, plus the chat history, and saved three frames.
+
+| Change by the console | Host's notification |
+| --- | --- |
+| Create list `farms` (Toast) | Compass toast: gray "List created:" and white "farms" |
+| Add waypoint `home` (Toast) | `HO` initials badge in the waypoint's colour: gray "Waypoint added:" and white "home" |
+| Set its icon to `minecraft:diamond` (Toast) | Diamond toast: "Waypoint updated: home" |
+| Rename it to a gold JSON display name (Toast) | Diamond toast: "Waypoint updated:" and "Home Base" in gold |
+| Rename it to plain "Home Base" (Chat) | Chat line "Updated ◆ [HO] Home Base" between the server's announcements |
+| Remove it (Toast) | Diamond toast: "Waypoint removed:" and white "Home Base" |
+
+The harness marked the run FAIL only for the offline client's "Couldn't connect to realms" log line;
+the create, probe and close steps passed. The evidence and frames are in
+`/Volumes/ssd/sw-update-toast-check/results-161455/26.1.2-Fabric/` (`probe-evidence.txt` and
+`toast-*.png`). A LAN guest was not connected: the host's hooks don't depend on who made the change,
+and the unit test covers each action.

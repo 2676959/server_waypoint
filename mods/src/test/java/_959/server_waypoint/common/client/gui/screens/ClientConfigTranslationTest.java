@@ -6,6 +6,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -165,6 +167,32 @@ class ClientConfigTranslationTest {
                 String key = "server_waypoint.update_notification." + operation;
                 assertTrue(translated.has(key), locale + ": " + key);
                 assertEquals(List.of(1), arguments(translated.get(key).getAsString()), locale + ": " + key);
+            }
+        }
+    }
+
+    @Test
+    void waypointUpdateToastsUseTheirChatVerbs() throws Exception {
+        // Each locale's verb for added, updated, removed, restored and created.
+        Map<String, List<String>> verbs = Map.of(
+                "en_us", List.of("added", "updated", "removed", "restored", "created"),
+                "es_es", List.of("añad", "actualiz", "elimin", "restaur", "cre"),
+                "he_il", List.of("נוספה", "עודכנה", "הוסרה", "שוחזרה", "נוצרה"),
+                "zh_cn", List.of("添加", "更新", "移除", "恢复", "创建"),
+                "zh_hk", List.of("新增", "更新", "移除", "還原", "建立"),
+                "zh_tw", List.of("新增", "更新", "移除", "還原", "建立"));
+        Map<String, Integer> operations = Map.of("added", 0, "updated", 1, "removed", 2, "restored", 3,
+                "created_list", 4, "updated_list", 1, "removed_list", 2);
+        for (String locale : LOCALES) {
+            JsonObject translated = read(locale);
+            for (var operation : operations.entrySet()) {
+                String verb = verbs.get(locale).get(operation.getValue());
+                for (String prefix : List.of("server_waypoint.update_notification.",
+                        "server_waypoint.update_notification.chat.")) {
+                    String key = prefix + operation.getKey();
+                    assertTrue(translated.get(key).getAsString().toLowerCase(Locale.ROOT).contains(verb),
+                            locale + ": " + key + " should say " + verb);
+                }
             }
         }
     }

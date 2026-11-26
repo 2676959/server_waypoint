@@ -1,8 +1,10 @@
 package _959.server_waypoint.common.client;
 
 import _959.server_waypoint.common.client.ClientConfig.SyncNotificationMode;
+import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /** Delivers a client notification using the selected display mode. */
 public final class ClientNotifications {
@@ -23,12 +25,13 @@ public final class ClientNotifications {
                 /*player.displayClientMessage(chatMessage, false);
                 *///?}
             }
-            case TOAST -> showToast(minecraft, toastMessage);
+            case TOAST -> showToast(minecraft, toastMessage, null);
         }
     }
 
-    private static void showToast(Minecraft minecraft, Component message) {
-        WaypointSyncToast toast = new WaypointSyncToast(minecraft.font, message);
+    /** Shows the waypoint's icon, or its initials badge, in place of the compass when a waypoint is given. */
+    static void showToast(Minecraft minecraft, Component message, @Nullable SimpleWaypoint waypoint) {
+        WaypointSyncToast toast = new WaypointSyncToast(minecraft.font, message, waypoint);
         //? if >=26.2 {
         /*minecraft.gui.toastManager().addToast(toast);
         *///?} elif >=1.21.2 {

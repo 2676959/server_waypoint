@@ -10,10 +10,11 @@ import _959.server_waypoint.core.waypoint.WaypointPos;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.flattener.ComponentFlattener;
+import net.kyori.adventure.text.flattener.FlattenerListener;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.minecraft.SharedConstants;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.Test;
 
@@ -101,7 +102,7 @@ class WaypointUpdateFeedbackTest {
     }
 
     @Test
-    void eachToastUsesItsOwnKeyAndOneDisplayNameArgument() {
+    void eachToastNamesItsWaypointOrListInChatColours() {
         for (var entry : List.of(java.util.Map.entry(WaypointUpdateFeedback.Action.ADD, "added"),
                 java.util.Map.entry(WaypointUpdateFeedback.Action.UPDATE, "updated"),
                 java.util.Map.entry(WaypointUpdateFeedback.Action.REMOVE, "removed"),
@@ -112,11 +113,31 @@ class WaypointUpdateFeedbackTest {
             boolean list = entry.getValue().endsWith("_list");
             var update = new WaypointUpdateFeedback.Update(WaypointScope.SHARED, DIMENSION, entry.getKey(),
                     LIST, list ? null : WAYPOINT);
-            var contents = assertInstanceOf(TranslatableContents.class,
-                    WaypointUpdateFeedback.toast(update).getContents());
-            assertEquals("server_waypoint.update_notification." + entry.getValue(), contents.getKey());
-            assertArrayEquals(new Object[]{list ? "Farms" : "Home Base"}, contents.getArgs());
+            var toast = toastLine(update);
+            assertEquals("server_waypoint.update_notification." + entry.getValue(), toast.key());
+            assertEquals(NamedTextColor.GRAY, toast.color());
+            assertEquals(1, toast.arguments().size());
+            var name = toast.arguments().get(0).asComponent();
+            assertEquals(NamedTextColor.WHITE, name.color());
+            assertEquals(list ? "Farms" : "Home Base", plain(name));
+            assertNull(name.clickEvent());
+            assertNull(name.hoverEvent());
         }
+    }
+
+    @Test
+    void toastNameKeepsItsFormattingAndQuotesABlankNameLikeChat() {
+        var styled = new SimpleWaypoint("home", "{\"text\":\"Home\",\"color\":\"gold\"}", "HB",
+                new WaypointPos(10, 64, 20), 0xE9A130, 0, false, List.of(), "");
+        var name = toastLine(new WaypointUpdateFeedback.Update(WaypointScope.SHARED, DIMENSION,
+                WaypointUpdateFeedback.Action.ADD, LIST, styled)).arguments().get(0).asComponent();
+        assertEquals("Home", plain(name));
+        assertEquals(NamedTextColor.GOLD, name.children().get(0).color());
+
+        var blank = new WaypointList("farms", " ", 8, List.of());
+        var quoted = toastLine(new WaypointUpdateFeedback.Update(WaypointScope.SHARED, DIMENSION,
+                WaypointUpdateFeedback.Action.ADD_LIST, blank, null)).arguments().get(0).asComponent();
+        assertEquals("\"farms\"", plain(quoted));
     }
 
     private static TranslatableComponent line(WaypointScope scope, WaypointModificationType type, boolean canTeleport) {
@@ -127,7 +148,29 @@ class WaypointUpdateFeedbackTest {
     }
 
     private static TranslatableComponent chatLine(WaypointUpdateFeedback.Update update, boolean canTeleport) {
-        // Converting the line reaches vanilla's style and hover-event codecs, which need the registries on every
+        bootstrapRegistries();
+        Component line = TextHelper.toAdventure(WaypointUpdateFeedback.chat(update, canTeleport));
+        return assertInstanceOf(TranslatableComponent.class, line);
+    }
+
+    private static TranslatableComponent toastLine(WaypointUpdateFeedback.Update update) {
+        bootstrapRegistries();
+        return assertInstanceOf(TranslatableComponent.class, TextHelper.toAdventure(WaypointUpdateFeedback.toast(update)));
+    }
+
+    private static String plain(Component component) {
+        StringBuilder text = new StringBuilder();
+        ComponentFlattener.basic().flatten(component, new FlattenerListener() {
+            @Override
+            public void component(String piece) {
+                text.append(piece);
+            }
+        });
+        return text.toString();
+    }
+
+    private static void bootstrapRegistries() {
+        // Converting a line reaches vanilla's style and hover-event codecs, which need the registries on every
         // version. Plain JUnit can't bootstrap them on every Forge-family target, and a failed or skipped bootstrap
         // breaks later test classes in the same JVM, so only Fabric runs these checks.
         //? if fabric {
@@ -136,7 +179,5 @@ class WaypointUpdateFeedbackTest {
         //?} else {
         /*org.junit.jupiter.api.Assumptions.abort("Minecraft registries need the Fabric test runtime");
         *///?}
-        Component line = TextHelper.toAdventure(WaypointUpdateFeedback.chat(update, canTeleport));
-        return assertInstanceOf(TranslatableComponent.class, line);
     }
 }

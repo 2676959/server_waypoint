@@ -13,7 +13,14 @@ and restores, plus list creations, edits, and removals, after it applies the ser
 The selection applies immediately and is saved as
 `waypointUpdateNotificationMode`. Chat uses the same waypoint markers and interactive references
 as server announcements and omits the actor, since the update packet carries only the change.
+Toast uses the same verbs as Chat. In place of the compass it shows the waypoint's icon, or its
+initials badge when the icon is unset or unavailable, and it names the waypoint or list in white
+among gray text, as Chat does; list toasts keep the compass.
 Shared GUI waypoint edits use the same server announcement as command edits.
+In singleplayer and on the host of a LAN world, the client reads the integrated server's Shared
+waypoints instead of applying its Shared updates, so the integrated server confirms each Shared
+change to the host directly, including changes made by other players or the console. Private
+updates reach the host as packets, as on any server.
 
 - [Screen design](specs/2026-09-28-client-config-screen-design.md)
 - [Server waypoint update notifications design](specs/2026-11-20-server-waypoint-update-notifications-design.md)

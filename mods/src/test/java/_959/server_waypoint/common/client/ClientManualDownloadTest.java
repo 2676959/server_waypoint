@@ -11,7 +11,11 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.Level;
 import _959.server_waypoint.common.server.LocalWaypointUpload;
 import _959.server_waypoint.common.server.WaypointServerMod;
+import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.core.edit.EditResultStatus;
+import _959.server_waypoint.core.edit.EditTarget;
+import _959.server_waypoint.core.edit.PatchField;
+import _959.server_waypoint.core.edit.WaypointListPatch;
 import _959.server_waypoint.core.edit.WaypointPatch;
 import _959.server_waypoint.core.network.ChunkedMessage;
 import _959.server_waypoint.core.network.codec.ChunkedMessageManager;
@@ -455,6 +459,39 @@ class ClientManualDownloadTest {
     }
 
     @Test
+    void integratedSharedChangesNotifyTheHostOncePerMutation() throws Exception {
+        setStatic(WaypointServerMod.class, "runsWithClient", true);
+        setStatic(WaypointServerMod.class, "INSTANCE", null);
+        setStatic(WaypointServerCore.class, "INSTANCE", null);
+        setStatic(WaypointClientMod.class, "INSTANCE", client);
+        setStatic(WaypointClientMod.class, "networkState", WaypointClientMod.ClientNetworkState.SYNC_FINISHED);
+        // The integrated server's client-thread callbacks then run inline, as they do on the host's game thread.
+        Field gameThread = Minecraft.class.getDeclaredField("gameThread");
+        gameThread.setAccessible(true);
+        gameThread.set(Minecraft.getInstance(), Thread.currentThread());
+        var server = new WaypointServerMod(directory.resolve("integrated"), null);
+        // The host reads the integrated server's Shared model, as onJoinServer binds it.
+        client.changeFileManagerMap(server.getFileManagerMap());
+
+        server.addWaypointList(DIMENSION, "farms", "Farms", result -> { });
+        server.addWaypoint(DIMENSION, "farms", "Farms", namedWaypoint("home", "Home Base"), result -> { });
+        server.updateWaypoint(EditTarget.waypoint(DIMENSION, "farms", "home"), null, displayNamePatch("Camp Alpha"),
+                result -> { });
+        var removed = server.removeWaypoint(DIMENSION, "farms", "home", result -> { }).waypointSnapshot();
+        server.restoreWaypoint(DIMENSION, "farms", removed, result -> { });
+        server.updateWaypointList(EditTarget.list(DIMENSION, "farms"), null,
+                new WaypointListPatch(PatchField.unchanged(), PatchField.set("Orchards")), result -> { });
+        server.removeWaypoint(DIMENSION, "farms", "home", result -> { });
+        server.removeWaypointList(DIMENSION, "farms", result -> { });
+        // A rejected change confirms nothing.
+        server.removeWaypointList(DIMENSION, "farms", result -> { });
+
+        assertEquals(List.of("ADD_LIST:Farms", "ADD:Home Base", "UPDATE:Camp Alpha", "REMOVE:Camp Alpha",
+                        "RESTORE:Camp Alpha", "UPDATE_LIST:Orchards", "REMOVE:Camp Alpha", "REMOVE_LIST:Orchards"),
+                updateNotifications.stream().map(entry -> entry.getKey() + ":" + entry.getValue()).toList());
+    }
+
+    @Test
     void snapshotsAndStalePrivatePacketsStaySilent() throws Exception {
         syncNotificationFixture(WaypointScope.SHARED, List.of());
         syncNotificationFixture(WaypointScope.PRIVATE, List.of(namedWaypoint("home", "Home Base")));
@@ -500,6 +537,12 @@ class ClientManualDownloadTest {
     private static WaypointModificationMessage delta(WaypointScope scope, WaypointModificationType type,
                                                       String previousName, SimpleWaypoint waypoint, int revision) {
         return new WaypointModificationMessage(scope, DIMENSION, "cached", "cached", previousName, waypoint, type, revision);
+    }
+
+    private static WaypointPatch displayNamePatch(String displayName) {
+        var empty = WaypointPatch.empty();
+        return new WaypointPatch(empty.identifier(), PatchField.set(displayName), empty.initials(), empty.position(),
+                empty.color(), empty.yaw(), empty.visibility(), empty.keywords(), empty.description(), empty.icon());
     }
 
     private static SimpleWaypoint namedWaypoint(String name, String displayName) {

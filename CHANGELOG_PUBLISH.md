@@ -26,7 +26,7 @@ Private waypoints on the server, local waypoints on your client, an in-world nav
 ### Improvements
 
 - Teleport from the waypoint manager with a key of your choice, a double-click, a right-click or a middle-click.
-- Optional chat or toast notifications when waypoints or lists change on the server.
+- Optional chat or toast notifications when waypoints or lists change, on servers and in singleplayer or LAN worlds. Toasts show the waypoint's icon.
 - Choose whether Xaero's Minimap and VoxelMap sync messages appear in chat, as a toast or not at all. Syncing to both map mods shows one message.
 - Server owners can limit waypoint change announcements to operators or turn them off, and choose which map mods players can upload from.
 - Typing `-` or `+` in a coordinate field adds or removes the minus sign.

@@ -114,6 +114,8 @@ public class WaypointServerMod extends WaypointServerCore {
                             () -> {
 
                                 updateWaypointManagerView(dimensionName, result.dimensionCreated());
+                                notifyHost(dimensionName, WaypointModificationType.ADD,
+                                        result.waypointList(), result.waypointSnapshot());
                                 syncWaypointModification(
                                         dimensionName,
                                         listName,
@@ -146,6 +148,8 @@ public class WaypointServerMod extends WaypointServerCore {
                             () -> {
 
                                 WaypointManagerScreen.updateWaypointWidget(dimensionName);
+                                notifyHost(dimensionName, WaypointModificationType.REMOVE,
+                                        result.waypointList(), result.waypointSnapshot());
                                 syncWaypointModification(dimensionName, listName, WaypointModificationType.REMOVE, null, waypointName);
                             }
                     );
@@ -169,6 +173,8 @@ public class WaypointServerMod extends WaypointServerCore {
                     this.runOnClientThreadIfGenerationActive(dimensionName, result.fileManager(), () -> {
 
                         WaypointManagerScreen.updateWaypointWidget(dimensionName);
+                        notifyHost(dimensionName, WaypointModificationType.RESTORE,
+                                result.waypointList(), result.waypointSnapshot());
                         syncWaypointModification(
                                 dimensionName, listIdentifier, WaypointModificationType.ADD,
                                 result.waypointSnapshot(), result.waypointSnapshot().name()
@@ -194,6 +200,8 @@ public class WaypointServerMod extends WaypointServerCore {
                 if (result.status() == EditResultStatus.SUCCESS && runsWithClient) {
                     this.runOnClientThreadIfGenerationActive(target.dimensionName(), result.fileManager(), () -> {
                         WaypointManagerScreen.updateWaypointWidget(target.dimensionName());
+                        WaypointClientMod.getInstance().onIntegratedWaypointListUpdate(
+                                target.dimensionName(), result.afterSnapshot());
                         // Replace the dimension so a rename also removes the old map-mod list identity.
                         syncMapModIntegrations(ClientWaypointSyncEvent.dimensionReplaced(
                                 target.dimensionName(), result.fileManager().getWaypointLists()
@@ -251,6 +259,8 @@ public class WaypointServerMod extends WaypointServerCore {
                     this.runOnClientThreadIfGenerationActive(dimensionName, result.fileManager(), () -> {
 
                         WaypointManagerScreen.updateWaypointWidget(dimensionName);
+                        notifyHost(dimensionName, WaypointModificationType.UPDATE,
+                                result.listSnapshot(), result.afterSnapshot());
                         syncWaypointModification(
                                 dimensionName,
                                 target.listIdentifier(),
@@ -336,6 +346,8 @@ public class WaypointServerMod extends WaypointServerCore {
                                     () -> {
 
                                         WaypointManagerScreen.updateWaypointWidget(dimensionName);
+                                        notifyHost(dimensionName, WaypointModificationType.UPDATE,
+                                                result.waypointList(), result.afterSnapshot());
                                         syncWaypointModification(
                                                 dimensionName,
                                                 listName,
@@ -377,6 +389,7 @@ public class WaypointServerMod extends WaypointServerCore {
                             result.fileManager(),
                             () -> {
                                 updateWaypointManagerView(dimensionName, result.dimensionCreated());
+                                notifyHost(dimensionName, WaypointModificationType.ADD_LIST, result.waypointList(), null);
                                 syncWaypointModification(dimensionName, listName, WaypointModificationType.ADD_LIST, null, null);
                             }
                     );
@@ -401,6 +414,7 @@ public class WaypointServerMod extends WaypointServerCore {
                             result.fileManager(),
                             () -> {
                                 WaypointManagerScreen.updateWaypointWidget(dimensionName);
+                                notifyHost(dimensionName, WaypointModificationType.REMOVE_LIST, result.waypointList(), null);
                                 syncWaypointModification(dimensionName, listName, WaypointModificationType.REMOVE_LIST, null, null);
                             }
                     );
@@ -439,6 +453,15 @@ public class WaypointServerMod extends WaypointServerCore {
             }
             return null;
         }));
+    }
+
+    /**
+     * The host's client reads this model and skips the Shared broadcasts that other clients apply,
+     * so it confirms each change here.
+     */
+    private static void notifyHost(String dimensionName, WaypointModificationType type, WaypointList list,
+                                   @Nullable SimpleWaypoint waypoint) {
+        WaypointClientMod.getInstance().onIntegratedWaypointModification(dimensionName, type, list, waypoint);
     }
 
     private static void syncWaypointModification(String dimensionName, String listName, WaypointModificationType type, SimpleWaypoint waypoint, String waypointName) {

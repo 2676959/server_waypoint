@@ -16,7 +16,7 @@ independent.
 | --- | --- |
 | **Off** | No client notification |
 | **Chat** | A local line such as “Added [HB] Home Base to Farms” with the broadcast's gray text, waypoint marker, and interactive references |
-| **Toast** | A Minecraft toast such as “Waypoint added: Home Base” using the map sync toast style |
+| **Toast** | A Minecraft toast such as “Waypoint added: Home Base” using the map sync toast style, with Chat's verbs, the waypoint's icon or initials badge in place of the compass, and the name in white among gray text |
 
 Use the applied display name for adds and edits, including renames, and the pre-removal
 display name for removals. Use client-side Minecraft translations for the setting and messages.
@@ -29,9 +29,8 @@ List removals name the cached list that was removed. The update carries no actor
 - **Notify when the client applies an incremental server update.** This is the chosen scope.
   It confirms changes that actually reach the client's Shared or Private waypoint data,
   including changes initiated by the player and changes initiated elsewhere.
-- **Also notify for local mutations.** This would cover Local profile saves and integrated
-  singleplayer Shared changes by hooking their separate success paths. The requested scope
-  is server updates only.
+- **Also notify for Local profile saves.** This would hook the Local profile's separate success
+  path. The requested scope is server updates only.
 
 ## Trigger and scope
 
@@ -47,6 +46,12 @@ rules as Shared command edits. If both broadcast chat and a corresponding update
 **Chat** mode can display the server announcement and the client confirmation. Protocol 3
 carries waypoint restore as a distinct modification so the client can display “Restored.”
 The remaining actions use the existing update packets.
+
+The host of a singleplayer or LAN world reads the integrated server's Shared model and skips Shared
+update packets, so there is no client apply to hook. The integrated server's success paths, which
+already refresh the host's views and map mods on the client thread, also confirm each Shared change
+to the host, whoever made it. Map-mod uploads replace data without a confirmation, as on other
+clients. Private updates reach the host as packets and use the normal apply path.
 
 ## Verification
 

@@ -6,6 +6,7 @@ import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.core.network.message.WaypointModificationMessage;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointModificationType;
 import _959.server_waypoint.text.chat.Click;
 import _959.server_waypoint.text.chat.DimensionStyle;
 import _959.server_waypoint.text.chat.ListTarget;
@@ -41,20 +42,23 @@ final class WaypointUpdateFeedback {
         Action(String translation) {
             this.translation = translation;
         }
+
+        static Action of(WaypointModificationType type) {
+            return switch (type) {
+                case ADD -> ADD;
+                case UPDATE -> UPDATE;
+                case REMOVE -> REMOVE;
+                case RESTORE -> RESTORE;
+                case ADD_LIST -> ADD_LIST;
+                case REMOVE_LIST -> REMOVE_LIST;
+            };
+        }
     }
 
     record Update(WaypointScope scope, String dimensionName, Action action, WaypointList list,
                   @Nullable SimpleWaypoint waypoint) {
         static Update fromDelta(WaypointModificationMessage delta, WaypointList list, @Nullable SimpleWaypoint waypoint) {
-            Action action = switch (delta.type()) {
-                case ADD -> Action.ADD;
-                case UPDATE -> Action.UPDATE;
-                case REMOVE -> Action.REMOVE;
-                case RESTORE -> Action.RESTORE;
-                case ADD_LIST -> Action.ADD_LIST;
-                case REMOVE_LIST -> Action.REMOVE_LIST;
-            };
-            return new Update(delta.scope(), delta.dimensionName(), action, list, waypoint);
+            return new Update(delta.scope(), delta.dimensionName(), Action.of(delta.type()), list, waypoint);
         }
 
         String displayName() {
@@ -90,7 +94,13 @@ final class WaypointUpdateFeedback {
         return WaypointRefs.listLink(dims, list, WHITE, Click.run(ListTarget.list(dimension, list.name()).base()), "wp.hint.open");
     }
 
+    /** The toast's icon stands for the chat marker, so the line names the waypoint or list as chat does, without it. */
     static Component toast(Update update) {
-        return Component.translatable("server_waypoint.update_notification." + update.action().translation, update.displayName());
+        SimpleWaypoint waypoint = update.waypoint();
+        var name = waypoint == null
+                ? WaypointRefs.label(update.list().displayName(), update.list().name())
+                : WaypointRefs.label(waypoint.displayName(), waypoint.name());
+        String key = "server_waypoint.update_notification." + update.action().translation;
+        return TextHelper.toMinecraft(translatable(key, GRAY, colored(name, WHITE)));
     }
 }

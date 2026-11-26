@@ -42,6 +42,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -729,14 +730,35 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         }
     }
 
+    /**
+     * Confirms a Shared change on the host of a singleplayer or LAN world. The host reads the integrated
+     * server's model, so it skips the broadcast that {@link #onWaypointModification} applies on other clients.
+     */
+    public void onIntegratedWaypointModification(String dimensionName, WaypointModificationType type,
+                                                 WaypointList list, @Nullable SimpleWaypoint waypoint) {
+        this.confirmIntegratedUpdate(new WaypointUpdateFeedback.Update(WaypointScope.SHARED, dimensionName,
+                WaypointUpdateFeedback.Action.of(type), list, waypoint));
+    }
+
+    /** Confirms a Shared list edit on the host, like {@link #onIntegratedWaypointModification}. */
+    public void onIntegratedWaypointListUpdate(String dimensionName, WaypointList list) {
+        this.confirmIntegratedUpdate(new WaypointUpdateFeedback.Update(WaypointScope.SHARED, dimensionName,
+                WaypointUpdateFeedback.Action.UPDATE_LIST, list, null));
+    }
+
+    private void confirmIntegratedUpdate(WaypointUpdateFeedback.Update update) {
+        if (networkState == ClientNetworkState.SYNC_FINISHED) {
+            this.waypointUpdateNotification.accept(update);
+        }
+    }
+
     private void showWaypointUpdateNotification(WaypointUpdateFeedback.Update update) {
         var mode = clientConfig.getWaypointUpdateNotificationMode();
         if (mode == ClientConfig.SyncNotificationMode.OFF || this.mc.player == null) {
             return;
         }
         if (mode == ClientConfig.SyncNotificationMode.TOAST) {
-            var toast = WaypointUpdateFeedback.toast(update);
-            ClientNotifications.show(this.mc, mode, toast, toast);
+            ClientNotifications.showToast(this.mc, WaypointUpdateFeedback.toast(update), update.waypoint());
             return;
         }
         boolean canTeleport = false;
