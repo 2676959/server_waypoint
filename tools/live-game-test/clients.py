@@ -110,7 +110,20 @@ def compile_exporter(hmcl, jdk, output):
     return os.pathsep.join([str(classes), cp])
 
 
-def export_client(row, versions, jdk, classpath, output, homes):
+def approve_launch_script(row, script, allowed_agents):
+    launch, _ = read_launch_script(script)
+    agents = []
+    for argument in launch:
+        if argument.startswith("-javaagent:"):
+            agent = Path(argument[len("-javaagent:"):].split("=", 1)[0]).resolve(strict=True)
+            if agent not in allowed_agents:
+                raise ValueError("Declare this export's launcher helper with --allow-launcher-agent: " + str(agent))
+            agents.append({"path": str(agent), "sha256": sha256(agent)})
+    isolated_launch(launch, Path("/isolated/test"), 1024, agents)
+    row.update(launch_script=str(script), launcher_agents=agents)
+
+
+def export_client(row, versions, jdk, classpath, output, homes, allowed_agents):
     client = versions / row["name"]
     metadata = json.loads((client / (row["name"] + ".json")).read_text())
     minimum = metadata.get("javaVersion", {}).get("majorVersion")
@@ -128,10 +141,7 @@ def export_client(row, versions, jdk, classpath, output, homes):
              "-cp", classpath, "ExportClient", str(versions.parent), row["name"],
              str(runtime), str(script)], output / "export.log", cwd=state)
     script.chmod(0o600)
-    launch, _ = read_launch_script(script)
-    isolated_launch(launch, output / "game", 1024)
-    row["launch_script"] = str(script)
-    row["launcher_agents"] = []
+    approve_launch_script(row, script, allowed_agents)
 
 
 def runtime_fabric_api(row, versions):

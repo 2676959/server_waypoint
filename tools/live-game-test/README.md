@@ -4,6 +4,10 @@ Run the map editor and persistence checks from the October 2026 mixin review aga
 
 The test agent is external to the mod. It does not register bytecode transformers or ship inside production JARs.
 
+For 4.1.0, use the [release verification matrix](../../docs/features/publishing/validation/2026-11-27-4.1.0-in-game.md).
+The `release` and `release-core` suites cover the new gameplay behaviors. The release documentation
+also covers the dedicated Paper, Folia and Velocity checks.
+
 ## Requirements
 
 - Python 3.9 or newer, a POSIX desktop with a working Minecraft display, and JDK 25 or newer for compiling probes. The probe source uses Java 17 features.
@@ -52,7 +56,8 @@ Fabric API JAR is automatically used as a hash-checked override.
 
 Optional flags: `--clients /path/to/versions`, `--hmcl /path/to/HMCL.jar`, `--jdk /path/to/jdk-25`,
 `--exports /path/to/existing/exports`, `--jobs 1..4` (default 1), `--heap 512|1024|2048` (default 1024),
-`--suite audit|editor|core` (default editor), `--startup-timeout SECONDS`, and `--step-timeout SECONDS`.
+`--suite audit|editor|core|release|release-core` (default editor), `--startup-timeout SECONDS`,
+`--step-timeout SECONDS`, and `--allow-launcher-agent /absolute/path/to/launcher-helper.jar`.
 HMCL uses `--hmcl` or `LIVE_GAME_TEST_HMCL`; JDKs are discovered from `JAVA_HOME`, `JDK_HOME`,
 macOS JDK installations, Homebrew, Linux system JDKs and Gradle toolchain installations.
 Missing clients or dependencies are recorded as failed setup runs; batch does not install Minecraft.
@@ -63,9 +68,9 @@ step evidence, `diagnostics.json`, `result.json`, `summary.json` and `report.md`
 Warnings and errors are deduplicated with source file/line references and full exception causes.
 Console output is limited to one outcome and at most three diagnostics per profile, then totals and
 the evidence path. All actionable diagnostics remain available in JSON even when the preview is capped.
-Runtime ERROR/FATAL records or crash reports fail a run even if its assertions passed. Two exact
-non-actionable service messages (offline Realms feature-flag fetch and expired optional map update
-data) are retained with an exclusion reason and do not fail tests. Other warnings remain visible and
+Runtime ERROR/FATAL records or crash reports fail a run even if its assertions passed. Known offline
+account rejections and expired optional map update data are retained with an exclusion reason.
+Other warnings remain visible and
 do not fail a run. Exit codes: 0 pass, 1 failure, 130 interruption. A store lock prevents overlapping
 batch invocations; interruption stops owned clients and records unfinished profiles.
 

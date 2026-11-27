@@ -273,7 +273,7 @@ def run_profile(prepared, row, output, suite="editor", heap=1024, startup_timeou
             result["stage"] = "audit"
             attach(java, tools, process, agent, f"audit|{audit}|{targets}", home / "mixin-audit.attach.log")
             result["mixin_audit"] = wait_result(process, audit, step_timeout)
-            if suite in {"editor", "core"}:
+            if suite in {"editor", "core", "release", "release-core"}:
                 steps = ["create", "seed", "entrypoints", "map", "map-save", "select-nether", "map-nether-save"]
                 if row["voxelmap"]:
                     steps += ["voxel-save", "voxel-fallback"]
@@ -283,6 +283,9 @@ def run_profile(prepared, row, output, suite="editor", heap=1024, startup_timeou
                 steps += ["map-cancel-add", "map-add-save", "map-stale", "default-set", "close", "load", "persisted", "default-persisted", "close"]
                 if suite == "core":
                     steps = ["create", "core-form", "close"]
+                elif suite.startswith("release"):
+                    steps = ["create", "collections", "coordinates", "teleport", "notifications",
+                             "world-marker", "maps", "close", "load", "persisted", "close"]
                 for index, name in enumerate(steps, 1):
                     key = f"{index:02}-{name}"
                     proof = home / (key + ".result")

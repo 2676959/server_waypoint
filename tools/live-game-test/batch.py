@@ -9,7 +9,7 @@ from pathlib import Path
 import threading
 import uuid
 
-from clients import (choose_jdk, compile_exporter, expand_versions,
+from clients import (approve_launch_script, choose_jdk, compile_exporter, expand_versions,
                      export_client, find_hmcl, jdk_homes, runtime_fabric_api, select_client)
 from diagnostics import print_result, write_summary
 from prepare import prepare
@@ -22,11 +22,12 @@ def run_batch(args):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     output = fresh_directory(logs / (stamp + "-" + uuid.uuid4().hex[:8]))
     output.chmod(0o700)
-    results, ready = [], []
+    results = []
     cancelled = threading.Event()
     versions = args.clients.resolve()
     repo = args.repo.resolve(strict=True)
     names = expand_versions(versions, args.versions)
+    allowed_agents = {path.resolve(strict=True) for path in args.allow_launcher_agent}
     jdk = classpath = None
     homes = jdk_homes()
     if args.jdk:
@@ -53,6 +54,8 @@ def run_batch(args):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("This client store already has a running batch")
+        pool = ThreadPoolExecutor(max_workers=args.jobs)
+        futures = {}
         try:
             for name in names:
                 stage = "selection"
@@ -64,18 +67,17 @@ def run_batch(args):
                     script = next((directory / (name + ".sh") for directory in args.exports
                                    if (directory / (name + ".sh")).is_file()), None)
                     if script:
-                        row["launch_script"] = str(script.resolve())
-                        row["launcher_agents"] = []
+                        approve_launch_script(row, script.resolve(), allowed_agents)
                     else:
                         if jdk is None:
                             jdk = choose_jdk([args.jdk.resolve()] if args.jdk else homes, 25)
                         if classpath is None:
                             classpath = compile_exporter(find_hmcl(args.hmcl), jdk, output)
-                        export_client(row, versions, jdk, classpath, home, homes)
+                        export_client(row, versions, jdk, classpath, home, homes, allowed_agents)
                     stage = "dependencies"
                     runtime_fabric_api(row, versions)
-                    if args.suite == "core":
-                        row["suite"] = "core"
+                    if args.suite in {"core", "release", "release-core"}:
+                        row["suite"] = args.suite
                     groups[(row["target"], row.get("suite", "editor"))].append(row)
                 except Exception as failure:
                     # Never use an unvalidated request string as a directory name.
@@ -90,36 +92,29 @@ def run_batch(args):
                     with (output / ("prepare-" + str(index) + ".log")).open("w") as stream, redirect_stdout(stream):
                         prepare(repo, manifest, build, jdk, [])
                     prepared = json.loads((build / "prepared.json").read_text())
-                    ready.extend((build, row) for row in prepared["profiles"])
+                    for row in prepared["profiles"]:
+                        # Gradle prepares the next target while clients use the previous artifacts.
+                        futures[pool.submit(run_profile, build, row, output, args.suite, args.heap,
+                                            args.startup_timeout, args.step_timeout, cancelled,
+                                            quiet=True, existing_home=True)] = row
                 except Exception as failure:
                     for row in rows:
                         failed(row["name"], "prepare", failure)
-            pool = ThreadPoolExecutor(max_workers=args.jobs)
-            futures = {}
-            try:
-                for build, row in ready:
-                    # Export/setup evidence lives beside runtime evidence in this profile directory.
-                    futures[pool.submit(run_profile, build, row, output, args.suite, args.heap,
-                                        args.startup_timeout, args.step_timeout, cancelled,
-                                        quiet=True, existing_home=True)] = row
-                for future in as_completed(futures):
-                    row = futures[future]
-                    try:
-                        result = future.result()
-                        result["evidence"] = str(output / row["name"])
-                        results.append(result)
-                        print_result(result)
-                        write_summary(output, results)
-                    except Exception as failure:
-                        failed(row["name"], "runner", failure)
-            finally:
-                cancelled.set()
-                for future in futures:
-                    future.cancel()
-                pool.shutdown(wait=True)
+            for future in as_completed(futures):
+                row = futures[future]
+                try:
+                    result = future.result()
+                    result["evidence"] = str(output / row["name"])
+                    results.append(result)
+                    print_result(result)
+                    write_summary(output, results)
+                except Exception as failure:
+                    failed(row["name"], "runner", failure)
         except KeyboardInterrupt:
             interrupted = True
         finally:
+            cancelled.set()
+            pool.shutdown(wait=True, cancel_futures=True)
             # Recover client results produced during cancellation and label all unstarted profiles.
             by_name = {row["profile"].lower(): row for row in results}
             for path in output.glob("*/result.json"):

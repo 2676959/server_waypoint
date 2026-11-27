@@ -9,7 +9,7 @@ import sys
 import threading
 
 from prepare import prepare
-from clients import default_clients
+from clients import approve_launch_script, default_clients
 from runner import fresh_directory, run_profile, select_profiles, sha256, write_json
 
 
@@ -19,6 +19,7 @@ REPO = TOOL.parent.parent
 
 def create_manifest(args):
     rows = select_profiles(json.loads(args.matrix.read_text()), args.profile)
+    allowed_agents = {path.resolve(strict=True) for path in args.allow_launcher_agent}
     overrides = {}
     for entry in args.fabric_api:
         name, separator, value = entry.partition("=")
@@ -32,16 +33,8 @@ def create_manifest(args):
         script = next((path.resolve() for path in candidates if path.is_file()), None)
         if script is None:
             raise ValueError("No launch export for " + row["name"])
-        from runner import read_launch_script
-        launch, _ = read_launch_script(script)
-        agents = []
-        for argument in launch:
-            if argument.startswith("-javaagent:"):
-                agent = Path(argument[len("-javaagent:"):].split("=", 1)[0]).resolve(strict=True)
-                if agent not in [path.resolve(strict=True) for path in args.allow_launcher_agent]:
-                    raise ValueError("Declare this export's launcher helper with --allow-launcher-agent: " + str(agent))
-                agents.append({"path": str(agent), "sha256": sha256(agent)})
-        profile = {**row, "launch_script": str(script), "launcher_agents": agents}
+        profile = dict(row)
+        approve_launch_script(profile, script, allowed_agents)
         if row["name"] in overrides:
             profile["fabric_api"] = overrides[row["name"]]
             from prepare import fabric_api_override
@@ -109,7 +102,9 @@ def main():
     batch.add_argument("--jdk", type=Path, help="Compile JDK 25+ home; automatically discovered by default")
     batch.add_argument("--hmcl", type=Path, help="HMCL JAR; defaults to LIVE_GAME_TEST_HMCL")
     batch.add_argument("--exports", type=Path, action="append", default=[], help="Optional pre-exported launch directory")
-    batch.add_argument("--suite", choices=["audit", "editor", "core"], default="editor")
+    batch.add_argument("--allow-launcher-agent", type=Path, action="append", default=[],
+                       help="Hash-bind a trusted launcher Java helper used by an export")
+    batch.add_argument("--suite", choices=["audit", "editor", "core", "release", "release-core"], default="editor")
     batch.add_argument("--jobs", type=int, choices=range(1, 5), default=1)
     batch.add_argument("--heap", type=int, choices=[512, 1024, 2048], default=1024)
     batch.add_argument("--startup-timeout", type=int, default=300)

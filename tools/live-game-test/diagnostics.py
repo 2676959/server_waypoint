@@ -5,11 +5,19 @@ import re
 from runner import write_json
 
 
-HEADER = re.compile(r"^\[.*?\]\s*\[([^\]]*?)/(WARN|ERROR|FATAL|INFO|DEBUG|TRACE)\]:?\s*(.*)")
+HEADER = re.compile(
+    r"^\[.*?\]\s*\[([^\]]*?)/(WARN|ERROR|FATAL|INFO|DEBUG|TRACE)\]:?\s*"
+    r"(?:\[[^\]]+\]:\s*)?(.*)")
 EXCEPTION = re.compile(r'^(?:Exception in thread |[\w.$]+(?:Exception|Error)(?::|$))')
 NON_ACTIONABLE = {
     "Failed to fetch Realms feature flags": "Offline test identity cannot use Realms",
     "io exception while checking versions: Online mod data expired!": "Optional map-mod update service data expired",
+}
+OFFLINE_AUTH_FAILURES = {
+    "Failed to verify authentication": "InvalidCredentialsException: Status: 401",
+    "Failed to fetch user properties": "InvalidCredentialsException: Status: 401",
+    "Couldn't connect to realms": "Failed to parse into SignedJWT: 0",
+    "Failed to retrieve profile key pair": "status=401",
 }
 
 
@@ -19,14 +27,16 @@ def collect_diagnostics(home):
     entries = {}
     for path in files:
         active = None
+        debug_record = False
         for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
             match = HEADER.match(line)
             if match:
                 active = None
                 logger, severity, message = match.groups()
+                debug_record = severity in {"DEBUG", "TRACE"}
                 if severity not in {"WARN", "ERROR", "FATAL"}:
                     continue
-            elif EXCEPTION.match(line) and active is None:
+            elif EXCEPTION.match(line) and active is None and not debug_record:
                 logger, severity, message = "stderr", "ERROR", line
             else:
                 if active is not None and line:
@@ -46,6 +56,9 @@ def collect_diagnostics(home):
     result = []
     for entry in entries.values():
         details = max(entry.pop("details"), key=len, default=[])
+        auth_failure = OFFLINE_AUTH_FAILURES.get(entry["message"])
+        if auth_failure and any(auth_failure in line for line in details):
+            entry.update(ignored=True, ignore_reason="Offline test identity rejected by Mojang")
         entry["message"] += ("\n" + "\n".join(details)) if details else ""
         result.append(entry)
     return result
