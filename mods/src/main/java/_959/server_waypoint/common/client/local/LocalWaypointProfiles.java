@@ -37,6 +37,9 @@ public final class LocalWaypointProfiles implements AutoCloseable {
     private Integer backend;
     private boolean manual;
     private String place;
+    private LocalWaypointFingerprint fingerprint;
+    private final Map<String, String> observations = new LinkedHashMap<>();
+    private boolean awaitingProfile;
 
     /** How the active profile came to be in use. */
     public enum ActiveReason {
@@ -44,8 +47,18 @@ public final class LocalWaypointProfiles implements AutoCloseable {
         FALLBACK,
         /** The profile bound to the backend identity the server reported. */
         BACKEND,
+        /** A fingerprint the player previously linked to this profile. */
+        FINGERPRINT,
         /** The player picked it: Use, New, or deleting the active profile. */
         MANUAL
+    }
+
+    public enum FingerprintBindingStatus {
+        UNAVAILABLE, NO_PROFILE, UNBOUND, BOUND, UPDATE_AVAILABLE, REBIND, AMBIGUOUS;
+
+        public boolean canSave() {
+            return this == UNBOUND || this == UPDATE_AVAILABLE || this == REBIND;
+        }
     }
 
     public record Profile(UUID id, String name, String teleportCommand) {
@@ -56,7 +69,22 @@ public final class LocalWaypointProfiles implements AutoCloseable {
         }
     }
 
-    private record Index(Integer version, UUID fallback, List<Profile> profiles, Map<Integer, UUID> bindings) { }
+    private record FingerprintBinding(UUID profile, LocalWaypointFingerprint fingerprint, Map<String, String> observations) { }
+
+    private record WorldBindings(List<FingerprintBinding> matches, boolean ambiguous) { }
+
+    private record Index(Integer version, UUID fallback, List<Profile> profiles, Map<Integer, UUID> bindings,
+                         @Nullable List<FingerprintBinding> fingerprints) {
+        List<FingerprintBinding> learned() { return fingerprints == null ? List.of() : fingerprints; }
+
+        Index withProfiles(UUID fallback, List<Profile> profiles, Map<Integer, UUID> bindings) {
+            return new Index(version, fallback, profiles, bindings, fingerprints);
+        }
+
+        Index withFingerprints(List<FingerprintBinding> fingerprints) {
+            return new Index(version, fallback, profiles, bindings, fingerprints);
+        }
+    }
 
     public LocalWaypointProfiles(Path gameRoot, ClientWaypointCollections collections) {
         this.gameRoot = Objects.requireNonNull(gameRoot);
@@ -67,41 +95,63 @@ public final class LocalWaypointProfiles implements AutoCloseable {
     public synchronized Path directory() { return directory; }
     public synchronized List<Profile> profiles() { return index == null ? List.of() : index.profiles(); }
 
+    /** Profiles with a saved backend ID or fingerprint in this account's current profile store. */
+    public synchronized Set<UUID> boundProfiles() {
+        if (index == null) return Set.of();
+        var bound = new HashSet<>(index.bindings().values());
+        for (FingerprintBinding binding : index.learned()) bound.add(binding.profile());
+        return Set.copyOf(bound);
+    }
+
     /** The server address as typed, or the singleplayer world's name; {@code null} outside a session. */
     public synchronized @Nullable String place() { return place; }
 
     public synchronized @Nullable ActiveReason activeReason() {
-        if (active == null) return null;
+        if (active == null || needsFingerprintChoice()) return null;
         if (manual) return ActiveReason.MANUAL;
-        return backend != null && active.id().equals(index.bindings().get(backend)) ? ActiveReason.BACKEND : ActiveReason.FALLBACK;
+        if (backend != null && active.id().equals(index.bindings().get(backend))) return ActiveReason.BACKEND;
+        return fingerprintEnabled() ? ActiveReason.FINGERPRINT : ActiveReason.FALLBACK;
     }
 
     public synchronized void joinMultiplayer(UUID account, String address) throws IOException {
+        joinMultiplayer(account, address, null);
+    }
+
+    public synchronized void joinMultiplayer(UUID account, String address, @Nullable LocalWaypointFingerprint fingerprint) throws IOException {
         join(gameRoot.resolve("server_waypoint/local").resolve(Objects.requireNonNull(account).toString())
-                .resolve(addressDigest(address)), address.strip());
+                .resolve(addressDigest(address)), address.strip(), fingerprint);
     }
 
     public synchronized void joinSingleplayer(UUID account, Path worldSave, String worldName) throws IOException {
         join(worldSave.resolve("server_waypoint/client-local").resolve(Objects.requireNonNull(account).toString()),
-                worldName.strip());
+                worldName.strip(), null);
     }
 
-    private void join(Path target, String label) throws IOException {
+    private void join(Path target, String label, @Nullable LocalWaypointFingerprint fingerprint) throws IOException {
+        awaitingProfile = false;
+        this.fingerprint = null;
+        observations.clear();
         save();
         Index loaded = readIndex(target);
-        Profile selected = find(loaded, loaded.fallback());
-        ProfileFiles loadedFiles = load(target, selected.id());
+        boolean enabled = fingerprint != null && !loaded.learned().isEmpty();
+        UUID match = enabled ? match(loaded, fingerprint, Map.of()) : null;
+        Profile selected = find(loaded, match == null ? loaded.fallback() : match);
+        ProfileFiles loadedFiles = enabled && match == null ? null : load(target, selected.id());
         writeIndex(target, loaded);
         directory = target;
         index = loaded;
         backend = null;
         manual = false;
         place = label;
-        publish(selected, loadedFiles);
+        this.fingerprint = fingerprint;
+        active = selected;
+        files = loadedFiles;
+        if (enabled && match == null) awaitProfile();
+        else publish(selected, loadedFiles);
     }
 
     public synchronized void onBackendIdentity(int identity) throws IOException {
-        requireActive();
+        requireSession();
         if (Objects.equals(backend, identity)) return;
         Index next = index;
         UUID selected;
@@ -115,24 +165,171 @@ public final class LocalWaypointProfiles implements AutoCloseable {
                 Profile created = newProfile("World " + identity);
                 var profiles = new ArrayList<>(index.profiles());
                 profiles.add(created);
-                next = new Index(1, index.fallback(), List.copyOf(profiles), index.bindings());
+                next = index.withProfiles(index.fallback(), List.copyOf(profiles), index.bindings());
                 selected = created.id();
             }
         }
         var bindings = new LinkedHashMap<>(next.bindings());
         bindings.put(identity, selected);
-        next = new Index(1, next.fallback(), next.profiles(), Map.copyOf(bindings));
+        next = next.withProfiles(next.fallback(), next.profiles(), Map.copyOf(bindings));
         switchTo(next, selected);
         backend = identity;
     }
 
+    public synchronized boolean canRememberFingerprint() {
+        return fingerprint != null && backend == null;
+    }
+
+    public synchronized boolean fingerprintEnabled() {
+        return canRememberFingerprint() && !index.learned().isEmpty();
+    }
+
+    public synchronized boolean needsFingerprintChoice() {
+        return awaitingProfile;
+    }
+
+    /** Whether the selected profile has already saved the fingerprint data for this visit. */
+    public synchronized FingerprintBindingStatus fingerprintBindingStatus() {
+        if (!canRememberFingerprint()) return FingerprintBindingStatus.UNAVAILABLE;
+        if (awaitingProfile || active == null) return FingerprintBindingStatus.NO_PROFILE;
+        WorldBindings world = bindingsForVisit();
+        if (world.ambiguous()) return FingerprintBindingStatus.AMBIGUOUS;
+        if (world.matches().isEmpty()) return FingerprintBindingStatus.UNBOUND;
+        if (world.matches().stream().anyMatch(binding -> !binding.profile().equals(active.id()))) {
+            return FingerprintBindingStatus.REBIND;
+        }
+        return world.matches().stream().anyMatch(binding -> binding.fingerprint().equals(fingerprint)
+                && binding.observations().entrySet().containsAll(observations.entrySet()))
+                ? FingerprintBindingStatus.BOUND : FingerprintBindingStatus.UPDATE_AVAILABLE;
+    }
+
+    /** A known Velocity route can group several join fingerprints. Otherwise shared signals must agree. */
+    private WorldBindings bindingsForVisit() {
+        String route = observations.get("id:velocity");
+        if (route != null) {
+            var matches = index.learned().stream()
+                    .filter(binding -> route.equals(binding.observations().get("id:velocity"))).toList();
+            if (!matches.isEmpty()) return new WorldBindings(matches, false);
+        }
+        var matches = index.learned().stream()
+                .filter(binding -> binding.fingerprint().equals(fingerprint))
+                .filter(binding -> observations.entrySet().stream().noneMatch(observation -> {
+                    String saved = binding.observations().get(observation.getKey());
+                    return saved != null && !saved.equals(observation.getValue());
+                })).toList();
+        boolean ambiguous = matches.stream().map(FingerprintBinding::observations).distinct().limit(2).count() > 1;
+        return new WorldBindings(matches, ambiguous);
+    }
+
+    /** Capture the first value for each signal during a join. Missing signals carry no weight. */
+    public synchronized boolean observeFingerprint(String signal, String value) throws IOException {
+        if (!canRememberFingerprint() || observations.putIfAbsent(signal, value) != null
+                || manual || !fingerprintEnabled()) return false;
+        UUID selected = match(index, fingerprint, observations);
+        if (selected == null) {
+            if (!collections.ready(ClientWaypointSource.LOCAL)) return false;
+            save();
+            awaitProfile();
+            return true;
+        }
+        if (collections.ready(ClientWaypointSource.LOCAL) && active.id().equals(selected)) return false;
+        switchTo(index, selected);
+        return true;
+    }
+
+    public synchronized boolean observeWorldFingerprint(String dimension, String signal, String value) throws IOException {
+        return fingerprint != null && fingerprint.dimension().equals(dimension) && observeFingerprint(signal, value);
+    }
+
+    private void awaitProfile() {
+        awaitingProfile = true;
+        collections.unbindLocal();
+    }
+
+    public synchronized void rememberFingerprint(UUID id) throws IOException {
+        requireSession();
+        if (!canRememberFingerprint()) throw new IllegalStateException("No backend fingerprint to remember");
+        find(index, id);
+        WorldBindings world = bindingsForVisit();
+        if (world.ambiguous()) throw new IllegalStateException("World fingerprint matches multiple bindings");
+        var learned = new ArrayList<>(index.learned());
+        learned.removeAll(world.matches());
+        var remembered = new LinkedHashMap<String, String>();
+        for (FingerprintBinding binding : world.matches()) {
+            if (binding.fingerprint().equals(fingerprint)) {
+                remembered.putAll(binding.observations());
+            } else {
+                learned.add(new FingerprintBinding(id, binding.fingerprint(), binding.observations()));
+            }
+        }
+        remembered.putAll(observations);
+        learned.add(new FingerprintBinding(id, fingerprint, Map.copyOf(remembered)));
+        switchTo(index.withFingerprints(List.copyOf(learned)), id);
+        manual = true;
+    }
+
+    public synchronized void selectForVisit(UUID id) throws IOException {
+        requireSession();
+        switchTo(index, id);
+        manual = true;
+    }
+
+    private static @Nullable UUID match(Index index, LocalWaypointFingerprint fingerprint, Map<String, String> observed) {
+        String currentRoute = observed.get("id:velocity");
+        if (currentRoute != null) {
+            List<UUID> routes = index.learned().stream()
+                    .filter(binding -> currentRoute.equals(binding.observations().get("id:velocity")))
+                    .map(FingerprintBinding::profile).distinct().limit(2).toList();
+            if (!routes.isEmpty()) return routes.size() == 1 ? routes.get(0) : null;
+        }
+        Set<UUID> explicit = new HashSet<>();
+        Set<UUID> candidates = new HashSet<>();
+        Set<UUID> supported = new HashSet<>();
+        boolean competingFingerprints = index.learned().stream()
+                .filter(binding -> binding.fingerprint().equals(fingerprint))
+                .map(FingerprintBinding::profile).distinct().limit(2).count() > 1;
+        for (FingerprintBinding binding : index.learned()) {
+            boolean sameJoin = binding.fingerprint().equals(fingerprint);
+            boolean sameDimension = binding.fingerprint().dimension().equals(fingerprint.dimension());
+            boolean agrees = false;
+            boolean conflicts = false;
+            boolean explicitMatch = false;
+            for (var signal : observed.entrySet()) {
+                String key = signal.getKey();
+                String saved = binding.observations().get(key);
+                if (saved == null) continue;
+                boolean explicitId = key.startsWith("id:") && (key.equals("id:velocity") || sameDimension);
+                if (saved.equals(signal.getValue())) {
+                    agrees |= sameJoin && !key.startsWith("id:");
+                    explicitMatch |= explicitId;
+                } else {
+                    conflicts |= explicitId || (competingFingerprints && !key.startsWith("id:"));
+                }
+            }
+            if (!sameJoin || conflicts) continue;
+            if (explicitMatch) explicit.add(binding.profile());
+            candidates.add(binding.profile());
+            if (agrees) supported.add(binding.profile());
+        }
+        if (!explicit.isEmpty()) return explicit.size() == 1 ? explicit.iterator().next() : null;
+        if (candidates.size() != 1) return null;
+        UUID selected = candidates.iterator().next();
+        return !competingFingerprints || supported.contains(selected) ? selected : null;
+    }
+
     /** Creates and manually selects an empty profile; display names are never paths. */
     public synchronized Profile create(String name) throws IOException {
-        requireActive();
+        requireSession();
         Profile created = newProfile(name);
         var profiles = new ArrayList<>(index.profiles());
         profiles.add(created);
-        manualSelect(new Index(1, index.fallback(), List.copyOf(profiles), index.bindings()), created.id());
+        Index next = index.withProfiles(index.fallback(), List.copyOf(profiles), index.bindings());
+        if (fingerprintEnabled()) {
+            switchTo(next, created.id());
+            manual = true;
+        } else {
+            manualSelect(next, created.id());
+        }
         return active;
     }
 
@@ -145,12 +342,12 @@ public final class LocalWaypointProfiles implements AutoCloseable {
     private void manualSelect(Index next, UUID id) throws IOException {
         var bindings = new LinkedHashMap<>(next.bindings());
         if (backend != null) bindings.put(backend, id);
-        switchTo(new Index(1, id, next.profiles(), Map.copyOf(bindings)), id);
+        switchTo(next.withProfiles(id, next.profiles(), Map.copyOf(bindings)), id);
         manual = true;
     }
 
     public synchronized void rename(UUID id, String name) throws IOException {
-        requireActive();
+        requireSession();
         Profile before = find(index, id);
         replaceProfile(new Profile(id, name, before.teleportCommand()));
     }
@@ -163,7 +360,7 @@ public final class LocalWaypointProfiles implements AutoCloseable {
 
     private void replaceProfile(Profile replacement) throws IOException {
         var profiles = index.profiles().stream().map(profile -> profile.id().equals(replacement.id()) ? replacement : profile).toList();
-        Index next = new Index(1, index.fallback(), profiles, index.bindings());
+        Index next = index.withProfiles(index.fallback(), profiles, index.bindings());
         writeIndex(directory, next);
         index = next;
         if (active.id().equals(replacement.id())) active = replacement;
@@ -179,7 +376,8 @@ public final class LocalWaypointProfiles implements AutoCloseable {
         UUID fallback = index.fallback().equals(id) ? profiles.get(0).id() : index.fallback();
         var bindings = new LinkedHashMap<>(index.bindings());
         bindings.values().removeIf(id::equals);
-        Index next = new Index(1, fallback, List.copyOf(profiles), Map.copyOf(bindings));
+        Index next = index.withProfiles(fallback, List.copyOf(profiles), Map.copyOf(bindings))
+                .withFingerprints(index.learned().stream().filter(binding -> !binding.profile().equals(id)).toList());
         boolean changesSelection = active.id().equals(id);
         UUID selected = changesSelection ? fallback : active.id();
         switchTo(next, selected);
@@ -195,16 +393,17 @@ public final class LocalWaypointProfiles implements AutoCloseable {
     private void switchTo(Index next, UUID selected) throws IOException {
         save(); // Strict: saveAllWaypointFiles deliberately logs failures instead of throwing.
         Profile profile = find(next, selected);
-        ProfileFiles replacement = active.id().equals(selected) ? files : load(directory, selected);
-        writeIndex(directory, next);
+        ProfileFiles replacement = files != null && active.id().equals(selected) ? files : load(directory, selected);
+        if (next != index) writeIndex(directory, next);
         index = next;
-        if (replacement != files) publish(profile, replacement);
+        if (replacement != files || !collections.ready(ClientWaypointSource.LOCAL)) publish(profile, replacement);
         else active = profile;
     }
 
     private void publish(Profile profile, ProfileFiles replacement) {
         active = profile;
         files = replacement;
+        awaitingProfile = false;
         collections.bindLocal(profile.id(), replacement);
     }
 
@@ -237,13 +436,24 @@ public final class LocalWaypointProfiles implements AutoCloseable {
         backend = null;
         manual = false;
         place = null;
+        fingerprint = null;
+        observations.clear();
+        awaitingProfile = false;
     }
 
     @Override
     public synchronized void close() throws IOException { leave(); }
 
+    private void requireSession() {
+        if (active == null || !awaitingProfile && (!collections.ready(ClientWaypointSource.LOCAL)
+                || collections.files(ClientWaypointSource.LOCAL) != files)) {
+            throw new IllegalStateException("No Local profile session");
+        }
+    }
+
     private void requireActive() {
-        if (active == null || !collections.ready(ClientWaypointSource.LOCAL)
+        requireSession();
+        if (!collections.ready(ClientWaypointSource.LOCAL)
                 || collections.files(ClientWaypointSource.LOCAL) != files) {
             throw new IllegalStateException("No bound Local profile");
         }
@@ -267,7 +477,7 @@ public final class LocalWaypointProfiles implements AutoCloseable {
                 }
             }
             Profile initial = newProfile("Default");
-            return new Index(1, initial.id(), List.of(initial), Map.of());
+            return new Index(1, initial.id(), List.of(initial), Map.of(), null);
         }
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             Index index = GSON.fromJson(reader, Index.class);
@@ -284,7 +494,14 @@ public final class LocalWaypointProfiles implements AutoCloseable {
             }
             if (!ids.contains(index.fallback()) || index.bindings().containsKey(null)
                     || !ids.containsAll(index.bindings().values())) throw new IllegalArgumentException("Invalid Local profile binding");
-            return new Index(1, index.fallback(), List.copyOf(index.profiles()), Map.copyOf(index.bindings()));
+            for (FingerprintBinding binding : index.learned()) {
+                if (!ids.contains(binding.profile()) || binding.fingerprint() == null || binding.observations() == null) {
+                    throw new IllegalArgumentException("Invalid Local profile fingerprint");
+                }
+                Map.copyOf(binding.observations());
+            }
+            return index.withProfiles(index.fallback(), List.copyOf(index.profiles()), Map.copyOf(index.bindings()))
+                    .withFingerprints(List.copyOf(index.learned()));
         } catch (JsonParseException | IllegalArgumentException | NullPointerException exception) {
             throw new IOException("Cannot read Local profile index: " + path, exception);
         }

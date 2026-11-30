@@ -8,6 +8,8 @@ import _959.server_waypoint.core.network.SinglePacketMessage;
 import _959.server_waypoint.core.network.buffer.*;
 import net.minecraft.client.Minecraft;
 
+import java.util.function.Consumer;
+import java.util.function.ToLongFunction;
 
 //? if fabric && >= 1.20.5 {
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -20,16 +22,20 @@ import net.minecraft.client.player.LocalPlayer;
  * handle mod custom payloads for fabric and neoforge
  * */
 public class S2CPayloadHandler {
-    public static void dispatch(java.util.function.Consumer<WaypointClientMod> action) {
+    public static void dispatch(Consumer<WaypointClientMod> action) {
+        dispatch(action, client -> client.collections().generation());
+    }
+
+    private static void dispatch(Consumer<WaypointClientMod> action, ToLongFunction<WaypointClientMod> currentGeneration) {
         Minecraft minecraft = Minecraft.getInstance();
         var connection = minecraft.getConnection();
         var account = minecraft.getUser().getProfileId();
         WaypointClientMod client = WaypointClientMod.getInstance();
-        long generation = client.collections().generation();
+        long generation = currentGeneration.applyAsLong(client);
         minecraft.execute(() -> {
             if (connection != null && minecraft.getConnection() == connection
                     && account.equals(minecraft.getUser().getProfileId())
-                    && generation == client.collections().generation()) action.accept(client);
+                    && generation == currentGeneration.applyAsLong(client)) action.accept(client);
         });
     }
 
@@ -59,7 +65,8 @@ public class S2CPayloadHandler {
 
         @Override
         public void messageHandler(ServerHandshakeBuffer buffer) {
-            dispatch(client -> client.onServerHandshake(buffer));
+            // A passive Local profile change can invalidate edit selections without changing the backend.
+            dispatch(client -> client.onServerHandshake(buffer), WaypointClientMod::connectionGeneration);
         }
     }
 

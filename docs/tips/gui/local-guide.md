@@ -743,11 +743,29 @@ section, "Profiles for <place>" (`LocalWaypointProfiles.place()`: the server add
 singleplayer world's name), has one row per profile in storage order, so rows never move when the
 active one changes. A row's control is its **Use** button or, for the active profile, a `SUCCESS`
 text saying whether it was picked automatically or by the player (`LocalWaypointProfiles.activeReason()`),
-with the longer reason as that row's tooltip. Its action is a horizontal `WidgetStack` of rename
+with the longer reason in that row's tooltip. A profile with a saved backend ID or fingerprint
+has the theme's `SUCCESS_BACKGROUND` row tint. Other profiles use `WARNING_BACKGROUND`.
+The row tooltip describes the binding state.
+Its action is a horizontal `WidgetStack` of rename
 and delete `IconButton`s, the delete icon tinted `DANGER` through `withIconColor`. Each profile's
 controls are created once and cached by UUID, so focus and hover survive updates; after every
 operation the screen rebuilds the entries, registers the widgets again in display order and keeps
-the scroll position. A wide **New profile** row ends the section.
+the scroll position. A wide **New profile** row follows the profile list.
+
+On multiplayer visits where a fingerprint is available, the binding button follows the selected
+profile. **Bind profile to this world** saves a new binding. **Rebind to this profile** reassigns a
+recognized world to the selected profile. **Update world binding** appears when there is new
+fingerprint data to save. **Profile is bound to this world** is disabled once the observed
+data is saved. **Select a profile to bind** is disabled until the player chooses a profile on an
+unmatched visit, including when late observations invalidate an automatic selection while the
+screen is already open. The profile list refreshes for that visit while generation checks still
+protect an open dialog or an unsaved command against a changed selection. If the observed data
+still fits several saved worlds, **World binding needs more information** keeps saving disabled
+and the selected profile can be used for the visit.
+After the first fingerprint binding, profile rows offer **Use once** when a compatible handshake
+is absent. If a visit needs a choice, the manager keeps its profile button available and the
+profile screen shows every row as selectable. Local edits and teleport-command controls become
+available when a profile is selected.
 
 The second section edits the active profile's teleport command in a `WideRow` field sized with
 `getRowWidth()`. `TeleportCommandStyle` colors it through `setTextFormatter`: one fixed color per
@@ -1170,7 +1188,8 @@ and a reset apply immediately; the option never bypasses loading-screen suppress
 
 Use `SettingsListWidget` for a scrollable panel of settings. It holds `SettingsListWidget.Header`
 entries (a title followed by a line); `SettingsListWidget.Row` entries: a label, a control, an
-optional muted unit (`suffix`), an optional last-column widget or composite (`action`, such as a
+optional muted unit (`suffix`),
+an optional last-column widget or composite (`action`, such as a
 reset button or a `WidgetStack` of icon buttons) and an optional `tooltip` supplier; and `SettingsListWidget.WideRow` entries: a control with no
 label column, described below. Entries have their own heights, so long labels wrap onto more
 lines instead of being clipped. The unit and action columns are as wide as their widest entry, so
@@ -1198,6 +1217,10 @@ when their setting differs from its default and disappear immediately after a re
 `Row.labelColor(...)` updates the label color without relayout. When a mouse teleport shortcut is
 selected, the client settings screen uses `TEXT_DISABLED` for the Teleport key label and disables
 its key capture and reset buttons.
+`Row.background(...)` draws a tint at a quarter of the theme color's opacity beneath the hover
+highlight. Tinted rows balance the reserved scrollbar gutter on the left and pad their contents
+by six GUI pixels on both sides. The tint follows scroll clipping and uses a one-pixel vertical
+inset to separate rows.
 
 `SettingsListWidget.WideRow` is a third entry type: a control with no label column, unit, action or
 tooltip, built as `new WideRow(control)`. The control starts at the row's left edge, can use the
@@ -1212,8 +1235,8 @@ it like a `Row`.
 
 - **Layout:** `setEntries` copies the entries and lays them out. Call `relayout()` after a label,
   unit or control size changes. `getPreferredWidth()` is the width at which nothing wraps, including
-  the always-reserved scrollbar column; `getContentHeight()` is the total entry height.
-  `getRowWidth()` is the width entries lay out in, the list's width less the scrollbar column, so a
+  the always-reserved scrollbar column and any entry insets; `getContentHeight()` is the total entry height.
+  `getRowWidth()` is the list's width less the scrollbar column before individual entry insets, so a
   wide row's control set to it fills the row. The widget's
   bounds are the rows' area; its `Padding` adds `PANEL_PADDING` on each side for the themed panel,
   so size it with `setVisualWidth`/`setVisualHeight` and position it `PANEL_PADDING` inside the

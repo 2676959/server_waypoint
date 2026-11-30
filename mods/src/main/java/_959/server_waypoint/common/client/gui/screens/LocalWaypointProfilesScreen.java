@@ -16,6 +16,7 @@ import _959.server_waypoint.common.client.gui.widgets.TranslucentTextField;
 import _959.server_waypoint.common.client.local.LocalTeleportCommand;
 import _959.server_waypoint.common.client.local.LocalWaypointProfiles;
 import _959.server_waypoint.common.client.local.LocalWaypointProfiles.ActiveReason;
+import _959.server_waypoint.common.client.local.LocalWaypointProfiles.FingerprintBindingStatus;
 import _959.server_waypoint.common.client.local.LocalWaypointProfiles.Profile;
 import _959.server_waypoint.common.client.util.MinecraftClientHelper;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -45,8 +46,10 @@ import static _959.server_waypoint.common.client.gui.render.DrawContextHelper.ne
 import static _959.server_waypoint.common.client.gui.render.DrawContextHelper.previousLayer;
 import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.DANGER;
 import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.SUCCESS;
+import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.SUCCESS_BACKGROUND;
 import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.TEXT_MUTED;
 import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.TEXT_PRIMARY;
+import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.WARNING_BACKGROUND;
 
 /**
  * Every Local profile of the current server or world: use, create, rename or delete any of them,
@@ -86,6 +89,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
     private final ScalableText status;
     private final SettingsListWidget settings;
     private final TranslucentButton newProfileButton;
+    private final TranslucentButton rememberFingerprintButton;
     private final TranslucentTextField command;
     private final TranslucentButton saveButton;
     private final IconButton resetButton;
@@ -94,6 +98,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
     private Component activeStatus = Component.empty();
     private Component commandTitle = Component.empty();
     private ActiveReason reason = ActiveReason.FALLBACK;
+    private FingerprintBindingStatus bindingStatus = FingerprintBindingStatus.UNAVAILABLE;
     private Component statusMessage = Component.empty();
     private boolean statusError;
     private boolean showingProblem;
@@ -108,7 +113,9 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
     private @Nullable Runnable pendingFocusAction;
     private @Nullable ProfileLayout layout;
     private int footerHeight;
+    private final long visit;
     private long generation;
+    private @Nullable Profile displayedProfile;
     private boolean initialized;
 
     public LocalWaypointProfilesScreen(Screen parent, WaypointClientMod client) {
@@ -120,6 +127,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
         this.client = client;
         this.close = close;
         this.profiles = client.localProfiles();
+        this.visit = client.connectionGeneration();
         this.generation = client.collections().generation();
         this.place = Objects.requireNonNullElse(this.profiles.place(), "");
         this.heading = new ScalableText(0, 0, this.title, TITLE_SCALE, TEXT_PRIMARY, this.font);
@@ -127,6 +135,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
         this.status = new ScalableText(0, 0, Component.empty(), TEXT_MUTED, this.font);
         this.settings = new SettingsListWidget(this.font);
         this.newProfileButton = rowButton(Component.translatable("waypoint.profile.new"), this::openCreateDialog);
+        this.rememberFingerprintButton = rowButton(Component.translatable("waypoint.profile.fingerprint.remember"), this::rememberFingerprint);
         this.command = new TranslucentTextField(0, 0, MIN_COMMAND_WIDTH, Component.translatable("waypoint.profile.command"), this.font);
         this.command.setMaxLength(32767);
         this.command.setTextFormatter((shown, offset) -> TeleportCommandStyle.format(this.command.getValue(), shown, offset));
@@ -149,6 +158,8 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
         this.refresh();
         if (active == null) {
             this.showObsolete();
+        } else if (this.profiles.needsFingerprintChoice()) {
+            this.showStatus(Component.translatable("waypoint.profile.fingerprint.choose"), false);
         } else {
             this.onCommandEdited();
         }
@@ -160,6 +171,10 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
 
     TranslucentButton newProfileButton() {
         return this.newProfileButton;
+    }
+
+    TranslucentButton rememberFingerprintButton() {
+        return this.rememberFingerprintButton;
     }
 
     TranslucentTextField commandField() {
@@ -224,7 +239,8 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
     }
 
     private boolean currentSession() {
-        return this.client.collections().generation() == this.generation && this.profiles.active() != null;
+        return this.client.connectionGeneration() == this.visit
+                && this.client.collections().generation() == this.generation && this.profiles.active() != null;
     }
 
     private @Nullable Profile find(@Nullable UUID id) {
@@ -244,6 +260,11 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
         return button;
     }
 
+    private static void refitRowButton(TranslucentButton button, Component label) {
+        button.setFittedText(label);
+        button.setWidth(Math.round(button.getWidth() * SettingsListWidget.ROW_TEXT_SCALE));
+    }
+
     /** The profile's cached controls, with tooltips naming it as it's called now. */
     private ProfileRow row(Profile profile) {
         UUID id = profile.id();
@@ -259,6 +280,8 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
             return new ProfileRow(use, rename, delete, actions);
         });
         row.use().setTooltip(Component.translatable("waypoint.profile.use.tooltip", profile.name()));
+        refitRowButton(row.use(), Component.translatable(this.profiles.fingerprintEnabled()
+                ? "waypoint.profile.fingerprint.use_once" : "waypoint.profile.use"));
         Component renameLabel = Component.translatable("waypoint.profile.rename.tooltip", profile.name());
         row.rename().setMessage(renameLabel);
         row.rename().setTooltip(renameLabel);
@@ -275,9 +298,12 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
      */
     private void refresh() {
         List<Profile> list = this.profiles.profiles();
+        var bound = this.profiles.boundProfiles();
         this.rows.keySet().removeIf(id -> list.stream().noneMatch(profile -> profile.id().equals(id)));
         Profile active = this.profiles.active();
+        this.displayedProfile = active;
         ActiveReason activeReason = this.profiles.activeReason();
+        if (this.profiles.needsFingerprintChoice()) active = null;
         this.reason = activeReason == null ? ActiveReason.FALLBACK : activeReason;
         this.activeStatus = Component.translatable(this.reason == ActiveReason.MANUAL
                 ? "waypoint.profile.in_use.manual" : "waypoint.profile.in_use.automatic");
@@ -290,13 +316,25 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
             SettingsListWidget.Row entry = isActive
                     ? new SettingsListWidget.Row(Component.literal(profile.name()), this.inUse)
                     : new SettingsListWidget.Row(Component.literal(profile.name()), row.use());
+            boolean isBound = bound.contains(profile.id());
+            entry.background(isBound ? SUCCESS_BACKGROUND : WARNING_BACKGROUND);
             entry.action(row.actions());
-            if (isActive) {
-                entry.tooltip(() -> Component.translatable("waypoint.profile.reason." + this.reason.name().toLowerCase(Locale.ROOT)));
-            }
+            entry.tooltip(() -> {
+                var binding = Component.translatable(isBound ? "waypoint.profile.binding.bound" : "waypoint.profile.binding.unbound");
+                if (isActive) {
+                    String reasonKey = this.reason == ActiveReason.MANUAL && this.profiles.fingerprintEnabled()
+                            ? "waypoint.profile.fingerprint.manual" : "waypoint.profile.reason." + this.reason.name().toLowerCase(Locale.ROOT);
+                    binding.append("\n").append(Component.translatable(reasonKey));
+                }
+                return binding;
+            });
             entries.add(entry);
         }
         entries.add(new SettingsListWidget.WideRow(this.newProfileButton));
+        this.updateBindingButtonLabel(this.profiles.fingerprintBindingStatus());
+        if (this.bindingStatus != FingerprintBindingStatus.UNAVAILABLE) {
+            entries.add(new SettingsListWidget.WideRow(this.rememberFingerprintButton));
+        }
         this.commandTitle = active == null ? Component.translatable("waypoint.profile.command_section.plain")
                 : Component.translatable("waypoint.profile.command_section", active.name());
         entries.add(new SettingsListWidget.Header(this.commandTitle));
@@ -376,7 +414,10 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
 
     /** Switches profiles; on success it closes a Discard dialog and replaces the edit with the new profile's command. */
     private void switchTo(UUID id) {
-        if (this.perform(() -> this.profiles.select(id))) {
+        if (this.perform(() -> {
+            if (this.profiles.fingerprintEnabled()) this.profiles.selectForVisit(id);
+            else this.profiles.select(id);
+        })) {
             if (this.dialog != null) {
                 this.endDialog();
             }
@@ -384,6 +425,28 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
             this.showResult(Component.translatable("waypoint.profile.status.switched", this.profiles.active().name()));
             this.requestFocus(this.row(id).rename());
         }
+    }
+
+    private void rememberFingerprint() {
+        Profile current = this.profiles.active();
+        if (current != null && this.profiles.fingerprintBindingStatus().canSave()
+                && this.perform(() -> this.profiles.rememberFingerprint(current.id()))) {
+            this.showResult(Component.translatable("waypoint.profile.fingerprint.remembered", current.name()));
+        }
+    }
+
+    private void updateBindingButtonLabel(FingerprintBindingStatus next) {
+        if (next == this.bindingStatus) return;
+        this.bindingStatus = next;
+        String label = switch (next) {
+            case NO_PROFILE -> "waypoint.profile.fingerprint.select_to_bind";
+            case BOUND -> "waypoint.profile.fingerprint.binding_saved";
+            case UPDATE_AVAILABLE -> "waypoint.profile.fingerprint.update_binding";
+            case REBIND -> "waypoint.profile.fingerprint.move_binding";
+            case AMBIGUOUS -> "waypoint.profile.fingerprint.ambiguous_binding";
+            case UNAVAILABLE, UNBOUND -> "waypoint.profile.fingerprint.remember";
+        };
+        refitRowButton(this.rememberFingerprintButton, Component.translatable(label));
     }
 
     private void saveCommand() {
@@ -460,7 +523,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
     }
 
     private void openDeleteDialog(UUID id) {
-        if (!this.currentSession() || this.find(id) == null) {
+        if (!this.currentSession() || this.profiles.needsFingerprintChoice() || this.find(id) == null) {
             return;
         }
         this.openDialog(Dialog.DELETE, id, this.row(id).delete());
@@ -729,16 +792,18 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
     private void updateControlStates() {
         boolean usable = this.currentSession();
         boolean editing = usable && this.dialog == null;
+        boolean editingCommand = editing && !this.profiles.needsFingerprintChoice();
         this.settings.active = this.dialog == null;
         for (ProfileRow row : this.rows.values()) {
             row.use().active = editing;
             row.rename().active = editing;
-            row.delete().active = editing;
+            row.delete().active = editingCommand;
         }
         this.newProfileButton.active = editing;
-        this.resetButton.active = editing;
-        enable(this.command, editing);
-        this.saveButton.active = editing && this.commandEdited() && LocalTeleportCommand.problem(this.command.getValue()).isEmpty();
+        this.rememberFingerprintButton.active = editingCommand && this.bindingStatus.canSave();
+        this.resetButton.active = editingCommand;
+        enable(this.command, editingCommand);
+        this.saveButton.active = editingCommand && this.commandEdited() && LocalTeleportCommand.problem(this.command.getValue()).isEmpty();
         this.doneButton.active = this.dialog == null;
         if (this.dialogWidget != null) {
             this.dialogWidget.getCancelButton().active = true;
@@ -963,6 +1028,24 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
     @Override
     public void tick() {
         super.tick();
+        FingerprintBindingStatus next = this.profiles.fingerprintBindingStatus();
+        if (next != this.bindingStatus) {
+            boolean choiceChanged = next == FingerprintBindingStatus.NO_PROFILE || this.bindingStatus == FingerprintBindingStatus.NO_PROFILE;
+            if (choiceChanged && this.client.connectionGeneration() == this.visit) {
+                // Passive evidence can change the Local collection generation during this visit.
+                // Refresh the rows, but keep a draft or modal protected by the old generation.
+                if (this.dialog == null && this.displayedProfile != null
+                        && this.command.getValue().equals(this.displayedProfile.teleportCommand())) {
+                    this.generation = this.client.collections().generation();
+                    this.loadCommand();
+                    this.showStatus(next == FingerprintBindingStatus.NO_PROFILE
+                            ? Component.translatable("waypoint.profile.fingerprint.choose") : Component.empty(), false);
+                }
+                this.refresh();
+            } else if (this.currentSession()) {
+                this.refresh();
+            }
+        }
         if (!this.currentSession() && !this.statusMessage.equals(Component.translatable("waypoint.profile.status.obsolete"))) {
             this.showObsolete();
         }

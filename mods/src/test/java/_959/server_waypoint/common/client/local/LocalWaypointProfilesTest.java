@@ -8,6 +8,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.*;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
 
@@ -19,6 +21,186 @@ class LocalWaypointProfilesTest {
 
     private ClientWaypointCollections collections() {
         return new ClientWaypointCollections(new WaypointFilesManagerCore(root.resolve("shared")));
+    }
+
+    private LocalWaypointFingerprint fingerprint(long seed) {
+        return new LocalWaypointFingerprint(seed, "minecraft:overworld", List.of("minecraft:the_nether", "minecraft:overworld"),
+                "minecraft:overworld", false);
+    }
+
+    @Test
+    void rebindingTheSameWorldMovesItsBindingAndLeavesBothProfiles() throws Exception {
+        var collections = collections();
+        var profiles = new LocalWaypointProfiles(root, collections);
+        var fingerprint = fingerprint(10);
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        UUID first = profiles.active().id();
+        add(profiles, collections, "First home");
+        profiles.rememberFingerprint(first);
+        UUID second = profiles.create("Second").id();
+        assertEquals(LocalWaypointProfiles.FingerprintBindingStatus.REBIND, profiles.fingerprintBindingStatus());
+        profiles.rememberFingerprint(second);
+        assertEquals(Set.of(second), profiles.boundProfiles());
+        assertEquals(2, profiles.profiles().size());
+
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        assertEquals(second, profiles.active().id());
+        assertEquals(LocalWaypointProfiles.ActiveReason.FINGERPRINT, profiles.activeReason());
+        profiles.selectForVisit(first);
+        assertNotNull(collections.files(ClientWaypointSource.LOCAL).getWaypointFileManager("minecraft:overworld")
+                .getWaypointListByName("Homes").getWaypointByName("First home"));
+    }
+
+    @Test
+    void ambiguousWorldCannotMoveMultipleBindingsWithoutDisambiguatingEvidence() throws Exception {
+        var profiles = new LocalWaypointProfiles(root, collections());
+        var fingerprint = fingerprint(10);
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        UUID first = profiles.active().id();
+        profiles.observeFingerprint("spawn", "0,64,0");
+        profiles.rememberFingerprint(first);
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        profiles.observeFingerprint("spawn", "12,64,12");
+        UUID second = profiles.create("Second").id();
+        profiles.rememberFingerprint(second);
+
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        assertEquals(LocalWaypointProfiles.FingerprintBindingStatus.NO_PROFILE, profiles.fingerprintBindingStatus());
+        profiles.selectForVisit(second);
+        assertEquals(LocalWaypointProfiles.FingerprintBindingStatus.AMBIGUOUS, profiles.fingerprintBindingStatus());
+        assertThrows(IllegalStateException.class, () -> profiles.rememberFingerprint(second));
+        assertEquals(Set.of(first, second), profiles.boundProfiles());
+        profiles.observeFingerprint("spawn", "12,64,12");
+        assertEquals(LocalWaypointProfiles.FingerprintBindingStatus.BOUND, profiles.fingerprintBindingStatus());
+    }
+
+    @Test
+    void movingAKnownRouteAlsoMovesItsPreviousJoinFingerprint() throws Exception {
+        var profiles = new LocalWaypointProfiles(root, collections());
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        profiles.observeFingerprint("id:velocity", "survival");
+        profiles.rememberFingerprint(profiles.active().id());
+        profiles.joinMultiplayer(account, "proxy", fingerprint(20));
+        profiles.observeFingerprint("id:velocity", "survival");
+        UUID replacement = profiles.create("Replacement").id();
+        profiles.rememberFingerprint(replacement);
+
+        assertEquals(Set.of(replacement), profiles.boundProfiles());
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        assertEquals(replacement, profiles.active().id());
+        profiles.joinMultiplayer(account, "proxy", fingerprint(20));
+        assertEquals(replacement, profiles.active().id());
+    }
+
+    @Test
+    void boundProfilesReflectSavedAssociationsIndependentlyOfSelection() throws Exception {
+        var profiles = new LocalWaypointProfiles(root, collections());
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        UUID remembered = profiles.active().id();
+        assertEquals(Set.of(), profiles.boundProfiles());
+        profiles.rememberFingerprint(remembered);
+        UUID confirmed = profiles.create("Backend").id();
+        assertEquals(Set.of(remembered), profiles.boundProfiles());
+        profiles.onBackendIdentity(20);
+        assertEquals(Set.of(remembered, confirmed), profiles.boundProfiles());
+
+        profiles.leave();
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        assertEquals(Set.of(remembered, confirmed), profiles.boundProfiles());
+        profiles.delete(confirmed);
+        assertEquals(Set.of(remembered), profiles.boundProfiles());
+    }
+
+    @Test
+    void fingerprintsRestoreProfilesAndUnknownVisitsNeedAChoice() throws Exception {
+        var collections = collections();
+        var profiles = new LocalWaypointProfiles(root, collections);
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        UUID survival = profiles.active().id();
+        profiles.rememberFingerprint(survival);
+        profiles.joinMultiplayer(account, "proxy", fingerprint(20));
+        assertFalse(collections.ready(ClientWaypointSource.LOCAL));
+        UUID creative = profiles.create("Creative").id();
+        profiles.rememberFingerprint(creative);
+        profiles.leave();
+
+        var reloaded = new LocalWaypointProfiles(root, collections);
+        reloaded.joinMultiplayer(account, "proxy:25565", fingerprint(10));
+        assertEquals(survival, reloaded.active().id());
+        assertEquals(LocalWaypointProfiles.ActiveReason.FINGERPRINT, reloaded.activeReason());
+        reloaded.joinMultiplayer(account, "proxy", fingerprint(20));
+        assertEquals(creative, reloaded.active().id());
+        reloaded.joinMultiplayer(account, "proxy", fingerprint(30));
+        reloaded.selectForVisit(creative);
+        assertEquals(creative, reloaded.active().id());
+        reloaded.joinMultiplayer(account, "proxy", fingerprint(30));
+        assertFalse(collections.ready(ClientWaypointSource.LOCAL));
+    }
+
+    @Test
+    void aCollisionWaitsForAPassiveTieBreakerAndHandshakeOverridesTheGuess() throws Exception {
+        var collections = collections();
+        var profiles = new LocalWaypointProfiles(root, collections);
+        var fingerprint = fingerprint(10);
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        UUID first = profiles.active().id();
+        profiles.observeFingerprint("spawn", "0,64,0");
+        profiles.rememberFingerprint(first);
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        profiles.observeFingerprint("spawn", "64,64,64");
+        UUID second = profiles.create("Second").id();
+        profiles.rememberFingerprint(second);
+
+        profiles.joinMultiplayer(account, "proxy", fingerprint);
+        assertFalse(collections.ready(ClientWaypointSource.LOCAL));
+        profiles.observeFingerprint("spawn", "64,64,64");
+        assertEquals(second, profiles.active().id());
+        profiles.onBackendIdentity(123);
+        assertEquals(first, profiles.active().id());
+        assertEquals(LocalWaypointProfiles.ActiveReason.BACKEND, profiles.activeReason());
+    }
+
+    @Test
+    void onlyAPlayerConfirmedRouteCanMatchAChangedJoinFingerprint() throws Exception {
+        var collections = collections();
+        var profiles = new LocalWaypointProfiles(root, collections);
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        UUID first = profiles.active().id();
+        profiles.observeFingerprint("id:velocity", "survival");
+        profiles.rememberFingerprint(first);
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        profiles.rememberFingerprint(first);
+
+        profiles.joinMultiplayer(account, "proxy", fingerprint(99));
+        assertTrue(profiles.needsFingerprintChoice());
+        profiles.observeFingerprint("id:velocity", "survival");
+        assertEquals(first, profiles.active().id());
+        assertTrue(collections.ready(ClientWaypointSource.LOCAL));
+
+        profiles.joinMultiplayer(account, "proxy", fingerprint(99));
+        assertTrue(profiles.needsFingerprintChoice());
+        UUID other = profiles.create("Other").id();
+        profiles.observeFingerprint("id:velocity", "survival");
+        assertEquals(other, profiles.active().id());
+    }
+
+    @Test
+    void copiedMapIdsCannotOverrideDifferentWorldFingerprints() throws Exception {
+        var collections = collections();
+        var profiles = new LocalWaypointProfiles(root, collections);
+        profiles.joinMultiplayer(account, "proxy", fingerprint(10));
+        UUID first = profiles.active().id();
+        profiles.observeFingerprint("id:worldinfo", "copied-world-id");
+        profiles.rememberFingerprint(first);
+
+        profiles.joinMultiplayer(account, "proxy", fingerprint(99));
+        profiles.observeFingerprint("id:worldinfo", "copied-world-id");
+        assertTrue(profiles.needsFingerprintChoice());
+        assertFalse(collections.ready(ClientWaypointSource.LOCAL));
+
+        profiles.onBackendIdentity(123);
+        assertEquals(first, profiles.active().id());
+        assertTrue(collections.ready(ClientWaypointSource.LOCAL));
     }
 
     @Test

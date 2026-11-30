@@ -13,7 +13,8 @@
     "VoxelMapGuiWaypointsMixin",
     "VoxelMapPersistentMapMixin",
     "VoxelMapWaypointContainerMixin",
-    "VoxelMapGuiPersistentMapMixin"
+    "VoxelMapGuiPersistentMapMixin",
+    "VoxelMapWorldIdMixin"
   ],
   "injectors": {
     "defaultRequire": 1

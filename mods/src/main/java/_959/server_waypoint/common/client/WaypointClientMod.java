@@ -3,6 +3,7 @@ package _959.server_waypoint.common.client;
 import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.common.client.integrations.IntegratedServerUpload;
 import _959.server_waypoint.common.client.local.LocalWaypointProfiles;
+import _959.server_waypoint.common.client.local.LocalWaypointFingerprint;
 import _959.server_waypoint.ProtocolVersion;
 import _959.server_waypoint.common.client.gui.screens.WaypointManagerScreen;
 import _959.server_waypoint.common.client.gui.render.WidgetThemeJson;
@@ -40,6 +41,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.network.Connection;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -56,6 +58,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -115,6 +118,12 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
     private final Path configPath;
     private final Path widgetThemePath;
     private final Minecraft mc;
+    private Connection packConfigurationConnection;
+    private String configurationPackHash;
+    private long velocityQueryStarted;
+    private volatile long connectionGeneration;
+
+    public long connectionGeneration() { return this.connectionGeneration; }
 
     public static void createInstance(Minecraft mc, Path gameRoot, Path configDir) {
         if (INSTANCE == null) {
@@ -356,6 +365,8 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
     }
 
     public void onLeaveServer() {
+        this.connectionGeneration++;
+        this.velocityQueryStarted = 0;
         try {
             this.localProfiles.leave();
         } catch (IOException exception) {
@@ -418,7 +429,14 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         return shared && privateRequested;
     }
 
-    public void onJoinServer() {
+    public void onJoinServer(LocalWaypointFingerprint fingerprint) {
+        this.connectionGeneration++;
+        this.velocityQueryStarted = 0;
+        var listener = this.mc.getConnection();
+        String packHash = listener != null && listener.getConnection() == this.packConfigurationConnection
+                ? this.configurationPackHash : null;
+        this.packConfigurationConnection = null;
+        this.configurationPackHash = null;
         isXaerosMinimapReady = false;
         MapModIntegrations.clearPendingSync();
         LOGGER.info("join server");
@@ -431,7 +449,8 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
                 this.localProfiles.joinSingleplayer(this.mc.getUser().getProfileId(), integratedServer.getWorldPath(LevelResource.ROOT),
                         integratedServer.getWorldData().getLevelName());
             } else if (serverEntry != null) {
-                this.localProfiles.joinMultiplayer(this.mc.getUser().getProfileId(), serverEntry.ip);
+                this.localProfiles.joinMultiplayer(this.mc.getUser().getProfileId(), serverEntry.ip, fingerprint);
+                if (packHash != null) this.localProfiles.observeFingerprint("pack", packHash);
             }
         } catch (IOException | IllegalArgumentException exception) {
             // Retain an unsaved outgoing store for retry, but beginConnection has invalidated its
@@ -472,6 +491,70 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         }
         refreshCurrentCollections();
     }
+
+    public void observeLocalFingerprint(String signal, String value) {
+        try {
+            this.localProfiles.observeFingerprint(signal, value);
+        } catch (IOException exception) {
+            this.displayLocalStorageError(exception);
+        }
+    }
+
+    public void observeResourcePack(Connection source, boolean configuration, String hash) {
+        if (!hash.matches("[a-fA-F0-9]{40}")) return;
+        String normalized = hash.toLowerCase(Locale.ROOT);
+        if (configuration) {
+            if (source != this.packConfigurationConnection) {
+                this.packConfigurationConnection = source;
+                this.configurationPackHash = normalized;
+            }
+            return;
+        }
+        var listener = this.mc.getConnection();
+        if (listener != null && listener.getConnection() == source) observeLocalFingerprint("pack", normalized);
+    }
+
+    public void onOutgoingFingerprintCommand(String command) {
+        if (command.strip().equals("server") && this.localProfiles.canRememberFingerprint()) {
+            this.velocityQueryStarted = System.nanoTime();
+        }
+    }
+
+    public boolean awaitsVelocityServerReply() {
+        if (this.velocityQueryStarted == 0) return false;
+        if (System.nanoTime() - this.velocityQueryStarted < 5_000_000_000L) return true;
+        this.velocityQueryStarted = 0;
+        return false;
+    }
+
+    public void onVelocityServerReply(String route) {
+        this.velocityQueryStarted = 0;
+        observeLocalFingerprint("id:velocity", route);
+    }
+
+    /** Map integrations call this for an ID received from the current world. */
+    public void observeLocalMapId(String protocol, String value) {
+        if (value == null || value.isBlank() || value.length() > 255 || !this.localProfiles.canRememberFingerprint()) return;
+        long visit = this.connectionGeneration;
+        this.mc.execute(() -> {
+            var level = this.mc.level;
+            if (level == null || visit != this.connectionGeneration) return;
+            //? if >= 1.21.11 {
+            String dimension = level.dimension().identifier().toString();
+            //?} else {
+            /*String dimension = level.dimension().location().toString();
+            *///?}
+            observeLocalWorldFingerprint(dimension, "id:" + protocol, value);
+        });
+    }
+
+    public void observeLocalWorldFingerprint(String dimension, String signal, String value) {
+        try {
+            this.localProfiles.observeWorldFingerprint(dimension, signal, value);
+        } catch (IOException exception) {
+            this.displayLocalStorageError(exception);
+        }
+    }
     @Override
     public void onServerHandshake(ServerHandshakeBuffer buffer) {
         this.onServerHandshake(buffer, this.collections.generation());
@@ -494,7 +577,7 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
             networkState = ClientNetworkState.NOT_READY;
             return;
         }
-        if (this.collections.ready(ClientWaypointSource.LOCAL)) {
+        if (this.collections.ready(ClientWaypointSource.LOCAL) || this.localProfiles.needsFingerprintChoice()) {
             try {
                 this.localProfiles.onBackendIdentity(buffer.serverId());
             } catch (IOException exception) {

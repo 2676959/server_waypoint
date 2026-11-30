@@ -25,6 +25,7 @@
     "ButtonOnPressAccessor",
     "BoundKeyAccessor",
     "ClientPlayNetworkHandlerMixin",
+    "ClientResourcePackFingerprintMixin",
     "EditBoxAccessor",
     "EditBoxTextShadowMixin",
     "GameHudMixin",
@@ -49,6 +50,7 @@
     "xaeros_worldmap.XaerosWorldMapWaypointReaderMixin",
     "xaeros_worldmap.XaerosWorldMapWaypointMixin",
     "xaeros_worldmap.XaeroWorldMapGuiMapMixin",
+    "xaeros_worldmap.MapProcessorWorldIdMixin",
     "xaeros_minimap.XaerosMinimapGuiWaypointsMixin"
   ],
   "server": [

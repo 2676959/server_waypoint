@@ -286,6 +286,7 @@ tasks.processResources {
 
     // Mixins this target doesn't compile (each class's `//? if` sets where it exists) must leave the config too.
     val uncompiledMixins = buildSet<String> {
+        if (!project.hasProperty("voxelmap_fabric")) add("VoxelMapWorldIdMixin")
         if (stonecutter.eval(stonecutter.current.version, "<1.20.5")) add("CustomDataAccessor")
         if (stonecutter.eval(stonecutter.current.version, "<1.21.6")) {
             addAll(listOf("GuiItemRenderStateMixin", "GuiRendererItemAlphaMixin", "OversizedWaypointItemAlphaMixin"))

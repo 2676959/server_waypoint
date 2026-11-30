@@ -906,6 +906,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     }
 
     private ManagerViewState resolveManagerState() {
+        if (waypointClientMod.localProfiles().needsFingerprintChoice()) return ManagerViewState.READY;
         // Keep the controls available while one source is loading or denied so the player can switch.
         return resolveViewState(ClientWaypointQuery.View.COMBINED, waypointClientMod.collections(), WaypointServerMod.runsWithClient(), getNetworkState());
     }
@@ -922,11 +923,16 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             layoutDetails();
         }
         copyButton.active = copyVisible && access.allowed(selected.identity(), ClientWaypointAccess.Action.READ);
-        profileButton.active = profileButton.visible && waypointClientMod.collections().ready(ClientWaypointSource.LOCAL);
+        boolean chooseProfile = waypointClientMod.localProfiles().needsFingerprintChoice();
+        profileButton.active = profileButton.visible && (waypointClientMod.collections().ready(ClientWaypointSource.LOCAL) || chooseProfile);
         Component status = Component.empty();
         for (var source : collectionView.sources()) {
             if (waypointClientMod.collections().ready(source)) continue;
             if (!status.getString().isEmpty()) status = status.copy().append(" · ");
+            if (source == ClientWaypointSource.LOCAL && chooseProfile) {
+                status = status.copy().append(Component.translatable("waypoint.profile.fingerprint.choose"));
+                continue;
+            }
             status = status.copy().append(Component.translatable("waypoint.collection." + source.name().toLowerCase(java.util.Locale.ROOT)))
                     .append(": ").append(Component.translatable("waypoint.collection.state."
                             + waypointClientMod.collections().state(source).name().toLowerCase(java.util.Locale.ROOT)));
@@ -945,7 +951,8 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
      * after it. The button names the active profile, cut short to leave the status its width.
      */
     private void layoutHeader(Component status) {
-        var profile = waypointClientMod.localProfiles().active();
+        var profiles = waypointClientMod.localProfiles();
+        var profile = profiles.needsFingerprintChoice() ? null : profiles.active();
         int maxButtonWidth = layoutGeometry.profileButtonMaxWidth(this.font.width(status));
         ProfileButtonText text = profileButtonText(this.font, profile == null ? null : profile.name(),
                 TranslucentButton.fittedLabelWidth(maxButtonWidth));

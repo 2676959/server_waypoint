@@ -14,5 +14,6 @@ public class MinimapWorldStateUpdaterMixin {
     private void injectOnServerLevelId(int id, CallbackInfo ci) {
         // The coordinator drains pending work on the client tick, once both sides are ready.
         WaypointClientMod.isXaerosMinimapReady = true;
+        WaypointClientMod.ifPresent(client -> client.observeLocalMapId("xaero-minimap", Integer.toString(id)));
     }
 }
