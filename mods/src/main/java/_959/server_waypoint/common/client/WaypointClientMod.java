@@ -88,6 +88,7 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
 
     public ClientWaypointCollections collections() { return this.collections; }
     private boolean compressChunkedMessages;
+    private @Nullable Integer incompatibleServerProtocol;
     private final LocalWaypointProfiles localProfiles;
     private final ClientWaypointAccess access;
     private final ClientWaypointScene scene;
@@ -150,6 +151,10 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
 
     public static ClientNetworkState getNetworkState() {
         return networkState;
+    }
+
+    public @Nullable Integer incompatibleServerProtocol() {
+        return this.incompatibleServerProtocol;
     }
 
     private WaypointClientMod(Minecraft mc, Path gameRoot, Path configDir) {
@@ -366,6 +371,7 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
 
     public void onLeaveServer() {
         this.connectionGeneration++;
+        this.incompatibleServerProtocol = null;
         this.velocityQueryStarted = 0;
         try {
             this.localProfiles.leave();
@@ -431,6 +437,7 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
 
     public void onJoinServer(LocalWaypointFingerprint fingerprint) {
         this.connectionGeneration++;
+        this.incompatibleServerProtocol = null;
         this.velocityQueryStarted = 0;
         var listener = this.mc.getConnection();
         String packHash = listener != null && listener.getConnection() == this.packConfigurationConnection
@@ -565,11 +572,13 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         this.remoteCatalogs.clear();
         this.compressChunkedMessages = buffer.compressChunkedMessages();
         if (buffer.version() != ProtocolVersion.PROTOCOL_VERSION) {
+            this.incompatibleServerProtocol = buffer.version();
             this.collections.serverUnavailable();
             this.chunkedMessages.clearAll();
             networkState = ClientNetworkState.INCOMPATIBLE_PROTOCOL;
             return;
         }
+        this.incompatibleServerProtocol = null;
         try {
             this.collections.bindServer(this.gameRoot, buffer.serverId());
         } catch (RuntimeException exception) {

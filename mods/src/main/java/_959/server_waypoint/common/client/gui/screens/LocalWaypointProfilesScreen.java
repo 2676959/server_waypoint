@@ -414,10 +414,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
 
     /** Switches profiles; on success it closes a Discard dialog and replaces the edit with the new profile's command. */
     private void switchTo(UUID id) {
-        if (this.perform(() -> {
-            if (this.profiles.fingerprintEnabled()) this.profiles.selectForVisit(id);
-            else this.profiles.select(id);
-        })) {
+        if (this.perform(() -> this.profiles.use(id))) {
             if (this.dialog != null) {
                 this.endDialog();
             }

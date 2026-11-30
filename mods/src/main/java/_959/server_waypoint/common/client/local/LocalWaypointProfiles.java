@@ -268,6 +268,15 @@ public final class LocalWaypointProfiles implements AutoCloseable {
         manual = true;
     }
 
+    /** Uses the same choice rule in the manager and the full profile screen. */
+    public synchronized void use(UUID id) throws IOException {
+        if (fingerprintEnabled()) {
+            selectForVisit(id);
+        } else {
+            select(id);
+        }
+    }
+
     public synchronized void selectForVisit(UUID id) throws IOException {
         requireSession();
         switchTo(index, id);

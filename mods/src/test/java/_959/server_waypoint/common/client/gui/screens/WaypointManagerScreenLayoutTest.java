@@ -57,8 +57,8 @@ class WaypointManagerScreenLayoutTest {
         WaypointManagerScreen.ManagerLayoutGeometry geometry =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 480);
 
-        assertEquals(394, geometry.contentHeight());
-        assertEquals(379, geometry.waypointListHeight(11));
+        assertEquals(382, geometry.contentHeight());
+        assertEquals(367, geometry.waypointListHeight(11));
 
         WaypointManagerScreen.ManagerLayoutGeometry shorter =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 200);
@@ -70,10 +70,10 @@ class WaypointManagerScreenLayoutTest {
         WaypointManagerScreen.ManagerLayoutGeometry geometry =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 200);
 
-        assertEquals(164, geometry.contentHeight());
-        assertEquals(172, geometry.panelHeight());
-        assertEquals(14, geometry.panelY());
-        assertEquals(186, geometry.panelY() + geometry.panelHeight());
+        assertEquals(153, geometry.contentHeight());
+        assertEquals(161, geometry.panelHeight());
+        assertEquals(12, geometry.panelY());
+        assertEquals(173, geometry.panelY() + geometry.panelHeight());
     }
 
     @Test
@@ -143,31 +143,20 @@ class WaypointManagerScreenLayoutTest {
         WaypointManagerScreen.ManagerLayoutGeometry geometry =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 480);
 
-        // The details content spans y 43 to 437 and x 471 to 744.
-        assertEquals(394, geometry.detailsHeight(0));
-        assertEquals(379, geometry.detailsHeight(11));
-        assertEquals(426, geometry.detailsFooterY(11));
-        assertEquals(43 + 379 + 4, geometry.detailsFooterY(11));
+        // The details content spans y 42 to 424 and x 471 to 744.
+        assertEquals(382, geometry.detailsHeight(0));
+        assertEquals(367, geometry.detailsHeight(11));
+        assertEquals(413, geometry.detailsFooterY(11));
+        assertEquals(42 + 367 + 4, geometry.detailsFooterY(11));
         assertEquals(668, geometry.detailsFooterX(76));
     }
 
     @Test
-    void headerLineSitsJustAboveThePanels() {
-        assertEquals(4, WaypointManagerScreen.calculateLayoutGeometry(427, 240).headerY(11));
-        assertEquals(1, WaypointManagerScreen.calculateLayoutGeometry(854, 200).headerY(11));
-        // Panels start at y 12 here, so the line stops at the top of the screen.
-        assertEquals(0, WaypointManagerScreen.calculateLayoutGeometry(854, 140).headerY(11));
-    }
-
-    @Test
-    void profileButtonLeavesTheSourceStatusItsWidthUpToHalfTheLine() {
+    void leavesRoomForTheFooterAndPanelMarginAt320By240() {
         WaypointManagerScreen.ManagerLayoutGeometry geometry =
-                WaypointManagerScreen.calculateLayoutGeometry(427, 240);
-
-        // The panels are 374 pixels wide; the status follows the button 6 pixels after it.
-        assertEquals(374, geometry.profileButtonMaxWidth(0));
-        assertEquals(268, geometry.profileButtonMaxWidth(100));
-        assertEquals(181, geometry.profileButtonMaxWidth(300));
+                WaypointManagerScreen.calculateLayoutGeometry(320, 240);
+        assertTrue(geometry.panelY() >= 12);
+        assertTrue(geometry.panelY() + geometry.panelHeight() + 12 <= 226);
     }
 
     @Test
@@ -177,7 +166,7 @@ class WaypointManagerScreenLayoutTest {
         WaypointManagerScreen.ManagerLayoutGeometry tall =
                 WaypointManagerScreen.calculateLayoutGeometry(1280, 1000);
 
-        assertEquals(394, medium.contentHeight());
+        assertEquals(382, medium.contentHeight());
         assertEquals(400, tall.contentHeight());
     }
 }

@@ -706,13 +706,30 @@ horizontal `WidgetPack` nested in the list column: a square as tall as the searc
 one gap short of it (`ManagerLayoutGeometry.searchFieldWidth`). Copy waypoint is a fitted text button
 at the bottom right of the details panel, shown only while a waypoint is selected; the details then end
 one gap above it (`detailsHeight`, `detailsFooterX`, `detailsFooterY`) and otherwise reach the panel
-bottom, as the remote details always do. The line above the panels (`headerY`) starts at their left
-edge with the Local profile button, a fitted text button naming the active profile that opens
-`LocalWaypointProfilesScreen`; without an active profile it names that screen. The status after it
-lists the view's unavailable sources. `profileButtonMaxWidth` leaves the status its one-line width, up
-to half the line, and `profileButtonText` cuts the button's label to the rest, the tooltip then giving
-the whole label instead of the screen's name. A status that still wraps grows up from the line. The
-remote view hides Add, Copy, the profile button and the status.
+bottom, as the remote details always do. Remote view hides Add and Copy.
+
+`WaypointManagerFooter` spans the outside edges of the panel group and sits two scaled pixels
+below it. The 12-pixel bar uses the same layout bounds in the message-only state. Its status
+follows the connected world even in Remote view. The remote catalog shows its own status below
+the tree. The left status control pairs a themed marker with a one-line label. Hover or keyboard focus shows the connected place and collection states.
+A rejected handshake with a usable protocol number identifies the older side and shows both
+protocol numbers with the next action. The diagnostic is scoped to the current connection.
+
+The right control is a `TextChoiceDropdown` with an upward popup capped at eight rows and at
+the available screen height. It lists profiles in saved order, checks the active row, and ends
+with **Manage profiles…**, which opens `LocalWaypointProfilesScreen`. A pending fingerprint
+choice still allows the menu to open. The footer checks connection and collection generations
+before using a profile UUID. Both entry points call `LocalWaypointProfiles.use`, which applies the
+same visit-only or saved-selection rule. A failed write leaves the current profile active and
+shows the error below the footer. The trigger, status and rows expose their full labels through
+tooltips on narrow screens.
+
+Register the footer controls with the manager for focus and input. Draw them through their
+high-level render entry points and draw the popup after the panels and search suggestions.
+The manager routes clicks inside the popup first and hides the pointer from covered controls.
+`scrollPopupIfOver` gives the menu the wheel through `MovementAllowedScreen`. Escape dismisses
+the open profile menu with focus still on its trigger. The normal Escape behavior resumes once
+the menu is closed.
 
 `ClientWaypointQuery` queries each ready selected store through `WaypointQueryEngine` and
 `WaypointListDisplayModel`, returning immutable `Result`, `ListGroup`, `Row` and `Suggestion`
@@ -763,7 +780,7 @@ protect an open dialog or an unsaved command against a changed selection. If the
 still fits several saved worlds, **World binding needs more information** keeps saving disabled
 and the selected profile can be used for the visit.
 After the first fingerprint binding, profile rows offer **Use once** when a compatible handshake
-is absent. If a visit needs a choice, the manager keeps its profile button available and the
+is absent. If a visit needs a choice, the manager shows **Choose Local profile** and the
 profile screen shows every row as selectable. Local edits and teleport-command controls become
 available when a profile is selected.
 
@@ -876,7 +893,7 @@ Those cases do not justify duplicating standalone message rendering elsewhere.
 plus 5 pixels on each side, and at least 50 pixels wide, so short labels line up and long
 translations still fit. Dialog and footer buttons use it. `setFittedText(label)` changes a fitted
 button's label and refits its width, and `fittedLabelWidth(width)` is the widest label a fitted button
-that wide shows in full; the manager's Local profile button uses both to cut a long profile name.
+that wide shows in full.
 
 `CoordinateField` extends `TranslucentTextField` and accepts signed integers with optional `~` or
 `^` prefixes. Its value-change callback includes suggestion acceptance. With no text selected,

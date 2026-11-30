@@ -131,7 +131,7 @@ class LocalWaypointProfilesTest {
         reloaded.joinMultiplayer(account, "proxy", fingerprint(20));
         assertEquals(creative, reloaded.active().id());
         reloaded.joinMultiplayer(account, "proxy", fingerprint(30));
-        reloaded.selectForVisit(creative);
+        reloaded.use(creative);
         assertEquals(creative, reloaded.active().id());
         reloaded.joinMultiplayer(account, "proxy", fingerprint(30));
         assertFalse(collections.ready(ClientWaypointSource.LOCAL));
@@ -324,7 +324,7 @@ class LocalWaypointProfilesTest {
         profiles.select(initial);
         profiles.leave();
         profiles.joinMultiplayer(account, "proxy");
-        profiles.select(manual.id());
+        profiles.use(manual.id());
         add(profiles, collections, "Before handshake");
         Path original = collections.files(ClientWaypointSource.LOCAL).getWaypointFilesDir();
         profiles.onBackendIdentity(10);

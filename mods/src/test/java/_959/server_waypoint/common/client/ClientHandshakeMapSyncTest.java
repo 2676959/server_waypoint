@@ -1,6 +1,8 @@
 package _959.server_waypoint.common.client;
 
+import _959.server_waypoint.ProtocolVersion;
 import _959.server_waypoint.core.collection.WaypointScope;
+import _959.server_waypoint.core.network.buffer.ServerHandshakeBuffer;
 import _959.server_waypoint.common.client.gui.TestFont;
 import _959.server_waypoint.common.client.integrations.ClientWaypointSyncEvent;
 import _959.server_waypoint.common.client.integrations.MapModIntegration;
@@ -139,6 +141,34 @@ class ClientHandshakeMapSyncTest {
         assertEquals(0, voxelMap.rewrites);
         client.onLeaveServer();
         assertFalse(client.collections().ready(ClientWaypointSource.LOCAL));
+    }
+
+    @Test
+    void reportsOnlyTheCurrentRejectedServerProtocol() throws Exception {
+        var account = java.util.UUID.randomUUID();
+        client.collections().beginConnection(account, "example:25565");
+        client.localProfiles().joinMultiplayer(account, "example:25565");
+        long originalGeneration = client.collections().generation();
+        int higher = ProtocolVersion.PROTOCOL_VERSION + 1;
+        client.onServerHandshake(new ServerHandshakeBuffer(higher, 42, false), originalGeneration);
+        assertEquals(higher, client.incompatibleServerProtocol());
+
+        client.onServerHandshake(new ServerHandshakeBuffer(0, 43, false), originalGeneration);
+        assertEquals(higher, client.incompatibleServerProtocol());
+        client.onServerHandshake(new ServerHandshakeBuffer(0, 43, false));
+        assertEquals(0, client.incompatibleServerProtocol());
+
+        Field minecraft = WaypointClientMod.class.getDeclaredField("mc");
+        minecraft.setAccessible(true);
+        minecraft.set(client, Minecraft.getInstance());
+        client.onServerHandshake(new ServerHandshakeBuffer(ProtocolVersion.PROTOCOL_VERSION, 44, false));
+        assertNull(client.incompatibleServerProtocol());
+
+        client.onServerHandshake(new ServerHandshakeBuffer(higher, 44, false));
+        client.onLeaveServer();
+        assertNull(client.incompatibleServerProtocol());
+        client.onServerHandshake(new ServerHandshakeBuffer(higher, 44, false), originalGeneration);
+        assertNull(client.incompatibleServerProtocol());
     }
 
     @Test

@@ -28,7 +28,6 @@ import _959.server_waypoint.common.client.util.MinecraftClientHelper;
 import _959.server_waypoint.common.server.WaypointServerMod;
 import _959.server_waypoint.core.waypoint.WaypointSorting;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.layouts.SpacerElement;
 import net.minecraft.client.gui.screens.Screen;
@@ -68,12 +67,11 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     private static final int SCREEN_MARGIN = 12;
     private static final int PANEL_PADDING = 4;
     private static final int PANEL_GAP = 2;
+    private static final int FOOTER_SPACE = PANEL_GAP + WaypointManagerFooter.HEIGHT;
     private static final int SECTION_GAP = 6;
     private static final int CONTROL_GAP = 4;
     private static final int SEARCH_GAP = 4;
     private static final int DETAILS_FOOTER_GAP = 4;
-    private static final int HEADER_GAP = 2;
-    private static final int HEADER_ITEM_GAP = 6;
     private static final int DROPDOWN_ITEM_GAP = 2;
     private static final int DIMENSION_ICON_SIZE = 16;
     private static final int DIMENSION_ICON_GAP = 2;
@@ -97,7 +95,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     private final IconToggleButton sortOrderToggle;
     private final IconDropdownMenu sortingModeDropdown;
     private final IconDropdownMenu collectionDropdown;
-    private final TranslucentButton profileButton;
+    private final WaypointManagerFooter footer;
     private final TranslucentButton copyButton;
     private ClientWaypointQuery.View collectionView;
     private long collectionGeneration = -1;
@@ -141,7 +139,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             }, () -> setCollectionView(view));
         }
         collectionDropdown.setSelectedIndex(collectionView.ordinal());
-        this.profileButton = TranslucentButton.fitted(Component.translatable("waypoint.profile.manage"),
+        this.footer = new WaypointManagerFooter(this.font, waypointClientMod,
                 () -> MinecraftClientHelper.setScreen(new LocalWaypointProfilesScreen(this, waypointClientMod)));
         this.copyButton = TranslucentButton.fitted(Component.translatable("waypoint.copy"), this::openCopyScreen);
         this.copyButton.visible = false;
@@ -580,7 +578,9 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             // must stop receiving refreshes here.
             this.stopReceivingRefreshes();
             this.resetToLocalView();
+            this.layoutGeometry = calculateLayoutGeometry(this.width, this.height);
             this.layoutStatusMessage();
+            this.initFooter();
             return;
         }
         isRendering = true;
@@ -609,7 +609,6 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             hasInitialized = true;
         }
 
-        this.addRenderableWidget(profileButton);
         this.addRenderableWidget(dimensionListWidget);
         this.addRenderableWidget(serverScopeToggle);
         this.addRenderableWidget(allDimensionsToggle);
@@ -622,6 +621,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         this.addRenderableWidget(this.waypointDetailsWidget);
         this.addRenderableWidget(copyButton);
         remotePanel.register(this::addRenderableWidget);
+        this.initFooter();
         updatePanelVisibility();
         layoutSidebar();
         this.requestAvailableDimensionNames();
@@ -635,6 +635,20 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         }
     }
 
+    private void initFooter() {
+        this.footer.profileMenu().closeMenuIfOpen();
+        this.refreshFooter();
+        this.addRenderableWidget(this.footer.statusWidget());
+        this.addRenderableWidget(this.footer.profileMenu());
+    }
+
+    private void refreshFooter() {
+        var world = this.minecraft.getSingleplayerServer();
+        var server = this.minecraft.getCurrentServer();
+        String place = world != null ? world.getWorldData().getLevelName() : server == null ? null : server.ip;
+        this.footer.refresh(this.layoutGeometry, world != null, place);
+    }
+
     private void layoutStatusMessage() {
         Component message = Component.translatable(Objects.requireNonNull(this.builtState.messageKey()));
         int availableWidth = Math.max(1, this.width - SCREEN_MARGIN * 2);
@@ -642,7 +656,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         this.statusMessage.setMaxWidth(Math.min(this.font.width(message), availableWidth));
         this.statusMessage.setPosition(
                 centered(this.width, this.statusMessage.getWidth()),
-                centered(this.height, this.statusMessage.getHeight())
+                centered(Math.max(0, this.height - FOOTER_SPACE), this.statusMessage.getHeight())
         );
     }
 
@@ -666,6 +680,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     @Override
     public void tick() {
         super.tick();
+        this.refreshFooter();
         if (this.builtState == ManagerViewState.READY && this.showingRemote && !this.remotePanel.tick()) {
             // Step 18: a catalog session change in the remote view closed the manager.
             return;
@@ -696,9 +711,15 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
 
     @Override
     public void removed() {
+        this.footer.profileMenu().closeMenuIfOpen();
         super.removed();
         // Child screens and every close path end this manager's static refresh registration.
         this.stopReceivingRefreshes();
+    }
+
+    @Override
+    protected boolean dismissFocusedInput() {
+        return this.footer.profileMenu().closeMenuIfOpen() || super.dismissFocusedInput();
     }
 
     @Override
@@ -722,7 +743,8 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     public boolean handleTeleportKey(InputConstants.Key key, int action) {
         if (action == InputConstants.RELEASE || this.builtState != ManagerViewState.READY || this.showingRemote
                 || !canUseShortcuts(this.getFocused()) || this.sortingModeDropdown.isExpanded()
-                || this.collectionDropdown.isExpanded() || !WaypointClientMod.getClientConfig().matchesTeleportKey(key)) {
+                || this.collectionDropdown.isExpanded() || this.footer.profileMenu().isExpanded()
+                || !WaypointClientMod.getClientConfig().matchesTeleportKey(key)) {
             return false;
         }
         var waypoint = waypointListWidget.hoveredWaypointIdentity();
@@ -923,53 +945,11 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             layoutDetails();
         }
         copyButton.active = copyVisible && access.allowed(selected.identity(), ClientWaypointAccess.Action.READ);
-        boolean chooseProfile = waypointClientMod.localProfiles().needsFingerprintChoice();
-        profileButton.active = profileButton.visible && (waypointClientMod.collections().ready(ClientWaypointSource.LOCAL) || chooseProfile);
-        Component status = Component.empty();
-        for (var source : collectionView.sources()) {
-            if (waypointClientMod.collections().ready(source)) continue;
-            if (!status.getString().isEmpty()) status = status.copy().append(" · ");
-            if (source == ClientWaypointSource.LOCAL && chooseProfile) {
-                status = status.copy().append(Component.translatable("waypoint.profile.fingerprint.choose"));
-                continue;
-            }
-            status = status.copy().append(Component.translatable("waypoint.collection." + source.name().toLowerCase(java.util.Locale.ROOT)))
-                    .append(": ").append(Component.translatable("waypoint.collection.state."
-                            + waypointClientMod.collections().state(source).name().toLowerCase(java.util.Locale.ROOT)));
-        }
-        layoutHeader(status);
         for (int i = 0; i < 3; i++) {
             var source = ClientWaypointSource.values()[i];
             var state = waypointClientMod.collections().state(source);
             collectionDropdown.getMenuItems().get(i).setTooltip(Component.translatable(ClientWaypointQuery.View.values()[i].translationKey())
                     .append(" · ").append(Component.translatable("waypoint.collection.state." + state.name().toLowerCase(java.util.Locale.ROOT))));
-        }
-    }
-
-    /**
-     * Places the Local profile button at the left of the line above the panels and the source status
-     * after it. The button names the active profile, cut short to leave the status its width.
-     */
-    private void layoutHeader(Component status) {
-        var profiles = waypointClientMod.localProfiles();
-        var profile = profiles.needsFingerprintChoice() ? null : profiles.active();
-        int maxButtonWidth = layoutGeometry.profileButtonMaxWidth(this.font.width(status));
-        ProfileButtonText text = profileButtonText(this.font, profile == null ? null : profile.name(),
-                TranslucentButton.fittedLabelWidth(maxButtonWidth));
-        profileButton.setFittedText(text.label());
-        profileButton.setTooltip(text.tooltip());
-        int x = layoutGeometry.leftPanelX();
-        int rowHeight = profileButton.getVisualHeight();
-        int rowY = layoutGeometry.headerY(rowHeight);
-        VisualPositioning.setVisualPosition(profileButton, x, rowY);
-        int statusX = x + profileButton.getVisualWidth() + HEADER_ITEM_GAP;
-        statusMessage.setText(status);
-        statusMessage.setMaxWidth(Math.max(1, x + layoutGeometry.completeWidth() - statusX));
-        if (statusMessage.getHeight() > rowHeight) {
-            // A status that wraps grows up from the bottom of the row.
-            statusMessage.setPosition(statusX, Math.max(0, rowY + rowHeight - statusMessage.getHeight()));
-        } else {
-            VisualPositioning.setCenteredRowPosition(statusMessage, statusX, rowY, rowHeight);
         }
     }
 
@@ -995,14 +975,13 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             //$ render_method_swap
             extractRenderState
                     (context, mouseX, mouseY, delta);
+            this.footer.render(context, mouseX, mouseY, delta);
             return;
         }
-        // The sort dropdown's popup can open over the sort-order toggle. A control drawn before the dropdown
-        // would be hovered beneath the popup's choice and request its tooltip first, so while the popup is
-        // under the pointer those controls see none. The dropdown keeps the pointer for its choices, and the
-        // control drawn after it requests later than the choice does.
+        // Covered controls cannot take hover or tooltip priority from a visible popup row.
         boolean popupUnderPointer = sortingModeDropdown.isMouseOverPopup(mouseX, mouseY)
-                || collectionDropdown.isMouseOverPopup(mouseX, mouseY);
+                || collectionDropdown.isMouseOverPopup(mouseX, mouseY)
+                || this.footer.profileMenu().isMouseOverPopup(mouseX, mouseY);
         int beneathPopupMouseX = resolveMouseBeneathPopup(mouseX, popupUnderPointer);
         int beneathPopupMouseY = resolveMouseBeneathPopup(mouseY, popupUnderPointer);
         this.renderPanel(
@@ -1089,14 +1068,6 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         extractRenderState
                 (context, collectionDropdown.isExpanded() ? mouseX : beneathPopupMouseX,
                         collectionDropdown.isExpanded() ? mouseY : beneathPopupMouseY, delta);
-        profileButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        if (!showingRemote) statusMessage.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
         nextLayer(context);
         searchField.renderSuggestions(context, beneathPopupMouseX, beneathPopupMouseY);
         if (!showingRemote && !popupUnderPointer) {
@@ -1114,6 +1085,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             }
         }
         previousLayer(context);
+        this.footer.render(context, mouseX, mouseY, delta);
     }
 
     @Override
@@ -1172,7 +1144,6 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         allDimensionsToggle.active = allDimensionsToggle.visible;
         addWaypointButton.visible = visible && !showingRemote;
         searchField.setVisualWidth(layoutGeometry.searchFieldWidth(searchField.getVisualHeight(), addWaypointButton.visible));
-        profileButton.visible = !showingRemote;
         refreshCollectionControls();
         remotePanel.layout(layoutGeometry.middleX(), layoutGeometry.contentY() + searchField.getVisualHeight() + SEARCH_GAP,
                 layoutGeometry.middlePartWidth(), Math.max(1, layoutGeometry.waypointListHeight(searchField.getVisualHeight())),
@@ -1288,18 +1259,27 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     }
 
     private boolean mouseClickedOpenDropdown(double mouseX, double mouseY, int button) {
+        var profileMenu = this.footer.profileMenu();
+        if (profileMenu.isExpanded() && profileMenu.isMouseOver(mouseX, mouseY)) {
+            if (profileMenu.mouseClicked(mouseX, mouseY, button) && profileMenu.isExpanded()) {
+                this.setDragging(true);
+            }
+            return true;
+        }
         if (collectionDropdown.isExpanded() && collectionDropdown.mouseClicked(mouseX, mouseY, button)) return true;
         return sortingModeDropdown.isExpanded() && sortingModeDropdown.mouseClicked(mouseX, mouseY, button);
     }
 
     private void closeDropdownsOutside(double mouseX, double mouseY) {
+        this.footer.profileMenu().closeMenuIfOutside(mouseX, mouseY);
         sortingModeDropdown.closeMenuIfOutside(mouseX, mouseY);
         collectionDropdown.closeMenuIfOutside(mouseX, mouseY);
     }
 
     private boolean closeOpenDropdownMenus() {
         boolean closed = sortingModeDropdown.closeMenuIfOpen();
-        return collectionDropdown.closeMenuIfOpen() || closed;
+        boolean collectionClosed = collectionDropdown.closeMenuIfOpen();
+        return this.footer.profileMenu().closeMenuIfOpen() || collectionClosed || closed;
     }
 
     private void setControlVisibility(boolean visible) {
@@ -1463,12 +1443,13 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     }
 
     static ManagerLayoutGeometry calculateLayoutGeometry(int screenWidth, int screenHeight) {
+        int panelAreaHeight = Math.max(0, screenHeight - FOOTER_SPACE);
         int availableContentHeight = Math.max(
                 0,
-                screenHeight - (SCREEN_MARGIN + PANEL_PADDING) * 2
+                panelAreaHeight - (SCREEN_MARGIN + PANEL_PADDING) * 2
         );
         int preferredContentHeight = clamp(
-                Math.round(screenHeight * RELATIVE_HEIGHT),
+                Math.round(panelAreaHeight * RELATIVE_HEIGHT),
                 MIN_CONTENT_HEIGHT,
                 MAX_CONTENT_HEIGHT
         );
@@ -1519,7 +1500,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
                 contentHeight,
                 middleX,
                 leftX,
-                centered(screenHeight, contentHeight),
+                centered(panelAreaHeight, contentHeight),
                 middlePartWidth,
                 detailsPanelX,
                 detailsPanelWidth
@@ -1528,24 +1509,6 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
 
     private static int clamp(int value, int minimum, int maximum) {
         return Math.max(minimum, Math.min(maximum, value));
-    }
-
-    /** The Local profile button's label and tooltip. */
-    record ProfileButtonText(Component label, Component tooltip) {
-    }
-
-    /**
-     * The Local profile button's text: the active profile's name, or without one the screen the button
-     * opens, cut to {@code maxLabelWidth}. The tooltip names that screen, or gives the whole label when
-     * it was cut.
-     */
-    static ProfileButtonText profileButtonText(Font font, @Nullable String profileName, int maxLabelWidth) {
-        Component manage = Component.translatable("waypoint.profile.manage");
-        Component label = profileName == null
-                ? manage
-                : Component.translatable("waypoint.profile.current", profileName);
-        Component shown = AbstractWaypointPropertiesScreen.cutToWidth(font, label, maxLabelWidth);
-        return new ProfileButtonText(shown, shown == label ? manage : label);
     }
 
     record ManagerLayoutGeometry(
@@ -1563,6 +1526,10 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
 
         int panelHeight() {
             return this.contentHeight + PANEL_PADDING * 2;
+        }
+
+        int footerY() {
+            return this.panelY() + this.panelHeight() + PANEL_GAP;
         }
 
         int middlePanelX() {
@@ -1622,22 +1589,6 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         /** The x of a footer button flush with the details panel's right content edge. */
         int detailsFooterX(int footerWidth) {
             return this.detailsContentX() + this.detailsContentWidth() - footerWidth;
-        }
-
-        /** The y of a row on the line above the panels, kept on the screen. */
-        int headerY(int rowHeight) {
-            return Math.max(0, this.panelY() - rowHeight - HEADER_GAP);
-        }
-
-        /**
-         * The widest the Local profile button may be on the line above the panels. The source status
-         * after it keeps its one-line width, up to half the line.
-         */
-        int profileButtonMaxWidth(int statusTextWidth) {
-            int lineWidth = this.completeWidth();
-            return statusTextWidth <= 0
-                    ? lineWidth
-                    : lineWidth - Math.min(statusTextWidth, lineWidth / 2) - HEADER_ITEM_GAP;
         }
 
         int panelGap() {
