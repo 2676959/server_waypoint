@@ -618,6 +618,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
                 if (this.commandEdited()) {
                     lines.add(new DialogLine(Component.translatable("waypoint.profile.discard.note"), TEXT_MUTED));
                 }
+                lines.add(new DialogLine(this.name.getMessage(), TEXT_PRIMARY));
                 confirmLabel = Component.translatable("waypoint.profile.create_confirm");
                 confirm = this::confirmCreate;
             }

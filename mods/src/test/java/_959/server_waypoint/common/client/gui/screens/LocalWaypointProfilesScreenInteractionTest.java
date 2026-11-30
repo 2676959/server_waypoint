@@ -240,6 +240,7 @@ class LocalWaypointProfilesScreenInteractionTest {
     @Test
     void newProfileNeedsAUniqueNameAndEnterCreatesIt() {
         screen.newProfileButton().onClick(0, 0);
+        assertTrue(screen.dialogLines().contains(Component.translatable("waypoint.profile.name")));
         screen.nameField().setValue("   ");
         assertFalse(screen.dialogWidget().getConfirmButton().active);
         screen.nameField().setValue("Exploration");
