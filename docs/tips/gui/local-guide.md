@@ -711,7 +711,10 @@ bottom, as the remote details always do. Remote view hides Add and Copy.
 `WaypointManagerFooter` spans the outside edges of the panel group and sits two scaled pixels
 below it. The 12-pixel bar uses the same layout bounds in the message-only state. Its status
 follows the connected world even in Remote view. The remote catalog shows its own status below
-the tree. The left status control pairs a themed marker with a one-line label. Hover or keyboard focus shows the connected place and collection states.
+the tree. The left status control pairs a themed marker with a one-line label. Hover or keyboard
+focus shows the connected place and collection states. The tooltip colors the connection label
+to match its marker and uses the theme's success, warning, danger, and muted colors for ready,
+loading, denied, and unavailable collections.
 A rejected handshake with a usable protocol number identifies the older side and shows both
 protocol numbers with the next action. The diagnostic is scoped to the current connection.
 

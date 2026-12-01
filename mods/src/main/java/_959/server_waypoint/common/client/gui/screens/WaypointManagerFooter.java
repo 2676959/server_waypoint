@@ -2,6 +2,7 @@
 package _959.server_waypoint.common.client.gui.screens;
 
 import _959.server_waypoint.ProtocolVersion;
+import _959.server_waypoint.common.client.ClientWaypointCollections;
 import _959.server_waypoint.common.client.ClientWaypointSource;
 import _959.server_waypoint.common.client.WaypointClientMod;
 import _959.server_waypoint.common.client.WaypointClientMod.ClientNetworkState;
@@ -17,6 +18,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -77,7 +79,7 @@ final class WaypointManagerFooter {
         Integer serverProtocol = this.client.incompatibleServerProtocol();
         Status state = status(WaypointClientMod.getNetworkState(), integrated, serverProtocol);
         Component label = state.label();
-        this.status.update(label, tooltip(state, serverProtocol, place), state.marker());
+        this.status.update(label, statusTooltip(state, serverProtocol, place, this.client.collections()), state.marker());
 
         var profiles = this.client.localProfiles();
         boolean choose = profiles.needsFingerprintChoice();
@@ -114,8 +116,9 @@ final class WaypointManagerFooter {
         this.status.setPosition(x, y);
     }
 
-    private Component tooltip(Status state, @Nullable Integer serverProtocol, @Nullable String place) {
-        var text = state.label().copy();
+    static Component statusTooltip(Status state, @Nullable Integer serverProtocol, @Nullable String place,
+            ClientWaypointCollections collections) {
+        var text = Component.empty().append(coloredStatus(state.label().copy(), state.marker()));
         if (place != null && !place.isBlank()) text.append("\n").append(Component.literal(place));
         switch (state) {
             case OUTDATED_CLIENT, OUTDATED_SERVER -> text.append("\n")
@@ -126,11 +129,22 @@ final class WaypointManagerFooter {
         }
         for (var source : ClientWaypointSource.values()) {
             String sourceKey = source.name().toLowerCase(Locale.ROOT);
-            String stateKey = this.client.collections().state(source).name().toLowerCase(Locale.ROOT);
+            var collectionState = collections.state(source);
+            var color = switch (collectionState) {
+                case READY -> SUCCESS;
+                case LOADING -> WARNING;
+                case DENIED -> DANGER;
+                case UNAVAILABLE -> TEXT_MUTED;
+            };
+            String stateKey = collectionState.name().toLowerCase(Locale.ROOT);
             text.append("\n").append(Component.translatable("waypoint.collection." + sourceKey))
-                    .append(": ").append(Component.translatable("waypoint.collection.state." + stateKey));
+                    .append(": ").append(coloredStatus(Component.translatable("waypoint.collection.state." + stateKey), color));
         }
         return text;
+    }
+
+    private static Component coloredStatus(MutableComponent label, WidgetThemeVariable color) {
+        return label.withStyle(style -> style.withColor(WidgetThemeManager.getColor(color) & 0xFFFFFF));
     }
 
     void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
