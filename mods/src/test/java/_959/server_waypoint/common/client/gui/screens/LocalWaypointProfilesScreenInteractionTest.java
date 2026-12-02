@@ -12,6 +12,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+//? if >=26.3
+/*import net.minecraft.client.gui.narration.NarrationTrigger;*/
 import net.minecraft.client.gui.narration.ScreenNarrationCollector;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
@@ -22,6 +25,7 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
 import static _959.server_waypoint.common.client.gui.screens.WaypointManagerScreen.calculateLayoutGeometry;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -138,9 +142,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         assertEquals(other, client.localProfiles().active().id());
         footer.refresh(calculateLayoutGeometry(320, 240), false, "other");
         assertFalse(menu.isExpanded());
-        var narration = new ScreenNarrationCollector();
-        narration.update(menu::updateNarration);
-        assertTrue(narration.collectNarrationText(true).contains("waypoint.manager.footer.profiles_changed"));
+        assertTrue(collectNarration(menu::updateNarration).contains("waypoint.manager.footer.profiles_changed"));
     }
 
     @Test
@@ -157,9 +159,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         var menu = footer.profileMenu();
         assertTrue(menu.active);
         assertTrue(menu.getMenuItems().stream().noneMatch(row -> row.getMessage().getString().startsWith("✔")));
-        var narration = new ScreenNarrationCollector();
-        narration.update(menu::updateNarration);
-        assertTrue(narration.collectNarrationText(true).contains("waypoint.manager.footer.choose_profile"));
+        assertTrue(collectNarration(menu::updateNarration).contains("waypoint.manager.footer.choose_profile"));
 
         menu.getMenuItems().get(0).onClick(0, 0);
         assertEquals(original, profiles.active().id());
@@ -179,9 +179,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         assertEquals(survival, profiles.active().id());
         assertFalse(closed);
         footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
-        var narration = new ScreenNarrationCollector();
-        narration.update(footer.profileMenu()::updateNarration);
-        assertTrue(narration.collectNarrationText(true).contains("waypoint.local.storage_failed"));
+        assertTrue(collectNarration(footer.profileMenu()::updateNarration).contains("waypoint.local.storage_failed"));
     }
 
     @Test
@@ -193,9 +191,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         var menu = footer.profileMenu();
         menu.setExpanded(true);
         assertTrue(menu.keyPressed(InputConstants.KEY_DOWN, 0, 0));
-        var narration = new ScreenNarrationCollector();
-        narration.update(menu::updateNarration);
-        assertTrue(narration.collectNarrationText(true).contains(name));
+        assertTrue(collectNarration(menu::updateNarration).contains(name));
     }
 
     @Test
@@ -651,6 +647,12 @@ class LocalWaypointProfilesScreenInteractionTest {
         assertEquals("Builds", profile(original).name());
         assertTrue(screen.statusIsError());
         assertStatus("waypoint.profile.problem.unknown", "{pitch}");
+    }
+
+    private static String collectNarration(Consumer<NarrationElementOutput> update) {
+        var narration = new ScreenNarrationCollector();
+        narration.update(update/*? if >=26.3 {*//*, NarrationTrigger.SYSTEM*//*?}*/);
+        return narration.collectNarrationText(true);
     }
 
     private void installFont(Font font) throws Exception {
