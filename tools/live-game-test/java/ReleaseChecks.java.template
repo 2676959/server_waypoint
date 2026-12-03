@@ -1,0 +1,402 @@
+
+/** Exercises release behavior in a live, disposable integrated world. */
+final class ReleaseChecks {
+    private static final String DIMENSION = "minecraft:overworld";
+    private static final String LIST = "ReleaseChecks";
+    private static final String NAME = "ReleasePoint";
+    private static final String PROFILE = "Release alternate";
+
+    static void run(String operation) throws Exception {
+        switch (operation) {
+            case "collections" -> collections();
+            case "coordinates" -> LiveChecks.client(ReleaseChecks::coordinates);
+            case "teleport" -> teleport();
+            case "notifications" -> notifications();
+            case "world-marker" -> worldMarker();
+            case "maps" -> maps();
+            case "load" -> {
+                LiveChecks.client(() -> GameApi.load(LiveChecks.mc));
+                await("reopened world synchronized", () -> WaypointClientMod.getNetworkState()
+                        == WaypointClientMod.ClientNetworkState.SYNC_FINISHED, 120);
+            }
+            case "persisted" -> persisted();
+            default -> throw new IllegalArgumentException("Unknown release check: " + operation);
+        }
+    }
+
+    private static WaypointClientMod mod() {
+        return WaypointClientMod.getInstance();
+    }
+
+    private static ClientWaypointSelection selection(ClientWaypointSource source, String name) {
+        return mod().access().capture(source, DIMENSION, LIST, name);
+    }
+
+    private static SimpleWaypoint point(ClientWaypointSource source, String name) {
+        return mod().access().waypoint(selection(source, name));
+    }
+
+    private static void check(boolean condition, String message) {
+        LiveChecks.require(condition, message);
+    }
+
+    @FunctionalInterface
+    private interface Observation {
+        boolean get() throws Exception;
+    }
+
+    private static void await(String description, Observation observation, int seconds) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        do {
+            boolean[] passed = {false};
+            LiveChecks.client(() -> passed[0] = observation.get());
+            if (passed[0]) return;
+            Thread.sleep(75);
+        } while (System.nanoTime() < deadline);
+        throw new AssertionError("Timed out waiting for " + description);
+    }
+
+    private static void await(String description, Observation observation) throws Exception {
+        await(description, observation, 15);
+    }
+
+    private static void command(String command) throws Exception {
+        LiveChecks.client(() -> LiveChecks.mc.player.connection.sendCommand(command));
+    }
+
+    private static AbstractWidget widget(Object owner, String name) throws Exception {
+        return (AbstractWidget) LiveChecks.field(owner, name);
+    }
+
+    private static void click(String field) throws Exception {
+        var screen = GameApi.screen(LiveChecks.mc);
+        var button = widget(screen, field);
+        check(button.visible && button.active && GameApi.click(screen, button), "Could not click " + field);
+    }
+
+    private static WaypointManagerScreen manager(ClientWaypointQuery.View view) {
+        WaypointClientMod.getClientConfig().setWaypointManagerView(view);
+        var screen = new WaypointManagerScreen(mod(), null);
+        MinecraftClientHelper.setScreen(LiveChecks.mc, screen);
+        return screen;
+    }
+
+    private static void collections() throws Exception {
+        await("all three collections ready", () -> java.util.Arrays.stream(ClientWaypointSource.values())
+                .allMatch(mod().collections()::ready));
+        command("wp add 12 95 -30 " + LIST + " " + NAME);
+        command("wp private add 22 95 -30 " + LIST + " " + NAME);
+        await("shared and private data after commands", () -> point(ClientWaypointSource.SHARED, NAME) != null
+                && point(ClientWaypointSource.PRIVATE, NAME) != null);
+        LiveChecks.client(() -> {
+            var draft = new SimpleWaypoint(NAME, "RL", new WaypointPos(32, 95, -30), 0x33AA55, 90, true);
+            check(mod().access().add(selection(ClientWaypointSource.LOCAL, null), draft).status()
+                    == ClientWaypointAccess.Status.SAVED, "Local creation failed");
+            var query = new ClientWaypointQuery(mod().collections());
+            var search = new WaypointQueryEngine.Query(NAME, WaypointSorting.SortMode.NAME, null, DIMENSION, false);
+            var combined = query.query(ClientWaypointQuery.View.COMBINED, DIMENSION, search).rows();
+            check(combined.size() == 3 && combined.stream().map(row -> row.waypoint().x()).distinct().count() == 3,
+                    "Combined search lost or merged collection identities");
+            for (var view : ClientWaypointQuery.View.values()) {
+                manager(view);
+                click("addWaypointButton");
+                var destination = (ClientWaypointSelection) LiveChecks.field(GameApi.screen(LiveChecks.mc), "selection");
+                check(destination.source() == view.destination(), "Wrong Add destination in " + view);
+                click("cancelButton");
+            }
+            manager(ClientWaypointQuery.View.LOCAL);
+            click("profileButton");
+            check(GameApi.screen(LiveChecks.mc) instanceof LocalWaypointProfilesScreen, "Profile button did not open profiles");
+            var profiles = mod().localProfiles();
+            var original = profiles.active();
+            var alternate = profiles.create("Release temporary");
+            profiles.select(alternate.id());
+            check(point(ClientWaypointSource.LOCAL, NAME) == null, "New profile inherited Local waypoints");
+            profiles.rename(alternate.id(), PROFILE);
+            profiles.select(original.id());
+            check(point(ClientWaypointSource.LOCAL, NAME) != null, "Original profile lost Local waypoint");
+            var copy = mod().access().copyDraft(selection(ClientWaypointSource.LOCAL, NAME),
+                    mod().access().capture(ClientWaypointSource.PRIVATE, DIMENSION, "CopiedChecks", null));
+            MinecraftClientHelper.setScreen(LiveChecks.mc, WaypointAddScreen.fromCopy(null, mod().access(), copy));
+            click("addButton");
+            MinecraftClientHelper.setScreen(LiveChecks.mc, null);
+        });
+        await("copy saved to Private", () -> {
+            var copied = mod().access().waypoint(mod().access().capture(ClientWaypointSource.PRIVATE, DIMENSION,
+                    "CopiedChecks", NAME));
+            return copied != null && copied.x() == 32 && copied.initials().equals("RL") && copied.rgb() == 0x33AA55;
+        });
+    }
+
+    private static void coordinates() throws Exception {
+        var draft = point(ClientWaypointSource.LOCAL, NAME);
+        MinecraftClientHelper.setScreen(LiveChecks.mc,
+                WaypointAddScreen.fromWaypoint(null, DIMENSION, "CoordinateChecks", draft));
+        checkCoordinates("addButton");
+        click("cancelButton");
+        MinecraftClientHelper.setScreen(LiveChecks.mc, new WaypointEditScreen(null, mod().access(),
+                selection(ClientWaypointSource.LOCAL, NAME), LIST, draft));
+        checkCoordinates("saveButton");
+        click("cancelButton");
+    }
+
+    private static void checkCoordinates(String primaryButton) throws Exception {
+        var screen = GameApi.screen(LiveChecks.mc);
+        var x = (CoordinateField) widget(screen, "xEditBox");
+        x.setFocused(true);
+        x.setValue("123");
+        x.setCursorPosition(2);
+        x.setHighlightPos(2);
+        check(x.charTyped('-', 0) && x.getValue().equals("-123"), "Minus did not set the leading sign");
+        check(x.charTyped('+', 0) && x.getValue().equals("123"), "Plus did not remove the leading sign");
+        x.setCursorPosition(0);
+        x.setHighlightPos(0);
+        check(x.charTyped('^', 0), "Local coordinate prefix was rejected");
+        for (String axis : java.util.List.of("xEditBox", "yEditBox", "zEditBox")) {
+            check(((EditBox) widget(screen, axis)).getValue().startsWith("^"), "Local prefix missing from " + axis);
+        }
+        check(widget(screen, primaryButton).active, "Switching all axes to local coordinates disabled the form");
+    }
+
+    private static void teleport() throws Exception {
+        var config = WaypointClientMod.getClientConfig();
+        var key = InputConstants.getKey("key.keyboard.g");
+        for (var method : ClientConfig.TeleportMethod.values()) {
+            command("tp @s 0 95 0");
+            await("reset teleport position", () -> Math.abs(GameApi.playerX(LiveChecks.mc)) < 1);
+            boolean close = method != ClientConfig.TeleportMethod.MIDDLE_CLICK;
+            LiveChecks.client(() -> {
+                config.setTeleportKey(key);
+                config.setTeleportMethod(method);
+                config.setCloseWaypointManagerAfterTeleport(close);
+                var screen = manager(ClientWaypointQuery.View.LOCAL);
+                screen.setFocused(null);
+                var rows = (WaypointListWidget) widget(screen, "waypointListWidget");
+                rows.setSortMode(WaypointSorting.SortMode.NAME);
+                rows.setGroupByLists(false);
+                rows.setSelectedDimension(DIMENSION);
+            });
+            await("rendered waypoint row", () -> {
+                var rows = widget(GameApi.screen(LiveChecks.mc), "waypointListWidget");
+                return (int) LiveChecks.field(rows, "firstBtnXPos") > 20;
+            });
+            LiveChecks.client(() -> {
+                var screen = (WaypointManagerScreen) GameApi.screen(LiveChecks.mc);
+                var rows = (WaypointListWidget) widget(screen, "waypointListWidget");
+                var rowHeight = ((Number) invoke(rows, "getRowHeight", new Class<?>[0])).intValue();
+                double x = rows.getX() + 20;
+                double y = rows.getY() + rowHeight / 2.0;
+                if (method == ClientConfig.TeleportMethod.KEY) {
+                    invoke(rows, "updateHoveredRow", new Class<?>[]{int.class}, 0);
+                    check(selection(ClientWaypointSource.LOCAL, NAME).equals(rows.hoveredWaypointIdentity()),
+                            "Expected the Local waypoint in the first visible row");
+                    check(!screen.handleTeleportKey(InputConstants.getKey("key.keyboard.t"),
+                            InputConstants.PRESS), "Old shortcut key was accepted");
+                    check(screen.handleTeleportKey(key, InputConstants.PRESS), "Configured shortcut key was ignored");
+                } else {
+                    int button = switch (method) {
+                        case MIDDLE_CLICK -> InputConstants.MOUSE_BUTTON_MIDDLE;
+                        case RIGHT_CLICK -> InputConstants.MOUSE_BUTTON_RIGHT;
+                        default -> InputConstants.MOUSE_BUTTON_LEFT;
+                    };
+                    check(GameApi.clickAt(screen, x, y, button), method + " row click was ignored");
+                    if (method == ClientConfig.TeleportMethod.DOUBLE_CLICK) {
+                        check(GameApi.screen(LiveChecks.mc) == screen, "Single click closed the manager");
+                        check(GameApi.clickAt(screen, x, y, button), "Second row click was ignored");
+                    }
+                }
+                check((GameApi.screen(LiveChecks.mc) == screen) != close, "Wrong close-after-teleport behavior for " + method);
+            });
+            await(method + " arrival", () -> Math.abs(GameApi.playerX(LiveChecks.mc) - 32) < 1);
+        }
+        LiveChecks.client(() -> MinecraftClientHelper.setScreen(LiveChecks.mc, null));
+    }
+
+    private static Object invoke(Object receiver, String name, Class<?>[] signature, Object... args) throws Exception {
+        for (Class<?> type = receiver.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                var method = type.getDeclaredMethod(name, signature);
+                method.setAccessible(true);
+                return method.invoke(receiver, args);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        throw new NoSuchMethodException(name);
+    }
+
+    private static void notifications() throws Exception {
+        var config = WaypointClientMod.getClientConfig();
+        LiveChecks.client(() -> {
+            check(config.getWaypointUpdateNotificationMode() == ClientConfig.SyncNotificationMode.OFF,
+                    "Expected notifications Off by default");
+            GameApi.clearToasts(LiveChecks.mc);
+        });
+        command("wp add 35 95 -30 " + LIST + " SilentPoint");
+        await("silent shared addition", () -> point(ClientWaypointSource.SHARED, "SilentPoint") != null);
+        LiveChecks.client(() -> {
+            check(!updateChat("SilentPoint") && GameApi.toast(LiveChecks.mc) == null,
+                    "Off emitted a client notification");
+            config.setWaypointUpdateNotificationMode(ClientConfig.SyncNotificationMode.CHAT);
+        });
+        command("wp private add 35 95 -30 " + LIST + " ChatPoint");
+        await("Private addition chat notification", () -> updateChat("ChatPoint"));
+        LiveChecks.client(() -> config.setWaypointUpdateNotificationMode(ClientConfig.SyncNotificationMode.TOAST));
+        var toastPoint = new SimpleWaypoint("ToastPoint", "ToastPoint", "TT", new WaypointPos(35, 95, -30),
+                0x33AA55, 0, true, java.util.List.of(), "",
+                _959.server_waypoint.util.NamespacedId.parse("minecraft:diamond"));
+        command(_959.server_waypoint.util.StringCommandBuilder.addCmd(DIMENSION, LIST, toastPoint, false));
+        await("Shared host toast with waypoint icon", () -> {
+            var toast = GameApi.toast(LiveChecks.mc);
+            if (toast == null) return false;
+            var icon = LiveChecks.field(toast, "waypointIcon");
+            return icon != null && "TT".equals(LiveChecks.field(icon, "initials"))
+                    && toastText(toast).contains("Waypoint added: ToastPoint");
+        });
+        command("wp remove " + DIMENSION + " " + LIST + " ToastPoint");
+        await("shared waypoint removed", () -> point(ClientWaypointSource.SHARED, "ToastPoint") == null);
+        String[] restore = {null};
+        await("clickable restore command", () -> {
+            for (var component : chat()) {
+                if (!component.getString().contains("Restore")) continue;
+                restore[0] = findRestore(component);
+                if (restore[0] != null) return true;
+            }
+            return false;
+        });
+        LiveChecks.client(() -> GameApi.clearToasts(LiveChecks.mc));
+        command(restore[0].substring(1));
+        await("restoration and distinct toast wording", () -> {
+            var toast = GameApi.toast(LiveChecks.mc);
+            return point(ClientWaypointSource.SHARED, "ToastPoint") != null && toast != null
+                    && toastText(toast).contains("Waypoint restored: ToastPoint");
+        });
+        LiveChecks.client(() -> config.setWaypointUpdateNotificationMode(ClientConfig.SyncNotificationMode.OFF));
+    }
+
+    private static String findRestore(net.minecraft.network.chat.Component component) throws Exception {
+        var event = component.getStyle().getClickEvent();
+        if (event != null) {
+            String value = GameApi.clickCommand(event);
+            if (value != null && value.startsWith("/wp restore ")) return value;
+        }
+        for (var child : component.getSiblings()) {
+            String found = findRestore(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static java.util.List<net.minecraft.network.chat.Component> chat() {
+        return GameApi.chat(LiveChecks.mc);
+    }
+
+    private static boolean chatContains(String... parts) {
+        return chat().stream().map(net.minecraft.network.chat.Component::getString)
+                .anyMatch(text -> java.util.Arrays.stream(parts).allMatch(text::contains));
+    }
+
+    private static boolean updateChat(String waypointName) {
+        return chat().stream().anyMatch(message -> message.getString().contains(waypointName)
+                && message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text
+                && text.getKey().equals("server_waypoint.update_notification.chat.added"));
+    }
+
+    private static String toastText(Object toast) throws Exception {
+        var text = new StringBuilder();
+        for (Object line : (java.util.List<?>) LiveChecks.field(toast, "messageLines")) {
+            if (!text.isEmpty()) text.append(' ');
+            ((net.minecraft.util.FormattedCharSequence) line).accept((index, style, codePoint) -> {
+                text.appendCodePoint(codePoint);
+                return true;
+            });
+        }
+        return text.toString();
+    }
+
+    private static void worldMarker() throws Exception {
+        command("wp navigate " + DIMENSION + " " + LIST + " ToastPoint world_marker");
+        await("shared marker text and item packets", () -> markerCount(true) == 3);
+        command("wp navigate config world_marker size 1.5");
+        await("marker size response", () -> chatContains("World marker size", "1.5"));
+        command("wp navigate config world_marker distance 8");
+        await("marker distance response", () -> chatContains("World marker distance", "8"));
+        command("wp private navigate " + DIMENSION + " " + LIST + " " + NAME + " world_marker");
+        await("retarget removes the item display", () -> markerCount(false) == 2);
+        LiveChecks.client(() -> GameApi.clearChat(LiveChecks.mc));
+        command("wp navigate config world_marker size");
+        command("wp navigate config world_marker distance");
+        await("marker settings preserved after retarget", () -> chatContains("World marker size", "1.5")
+                && chatContains("World marker distance", "8"));
+    }
+
+    private static int markerCount(boolean item) {
+        int text = 0;
+        int items = 0;
+        for (var entity : GameApi.entities(LiveChecks.mc)) {
+            if (entity instanceof net.minecraft.world.entity.Display.TextDisplay) text++;
+            if (entity instanceof net.minecraft.world.entity.Display.ItemDisplay) items++;
+        }
+        return text == 2 && items == (item ? 1 : 0) ? text + items : -1;
+    }
+
+    private static void persisted() throws Exception {
+        await("Shared, Private and Local entries after reopening", () -> point(ClientWaypointSource.SHARED, NAME) != null
+                && point(ClientWaypointSource.PRIVATE, NAME) != null && point(ClientWaypointSource.LOCAL, NAME) != null);
+        await("marker display after reconnect", () -> markerCount(false) == 2);
+        command("wp navigate config world_marker size");
+        command("wp navigate config world_marker distance");
+        await("marker settings after reconnect", () -> chatContains("World marker size", "1.5")
+                && chatContains("World marker distance", "8"));
+        LiveChecks.client(() -> {
+            var profiles = mod().localProfiles();
+            var alternate = profiles.profiles().stream().filter(profile -> PROFILE.equals(profile.name()))
+                    .findFirst().orElseThrow(() -> new AssertionError("Renamed profile did not persist"));
+            profiles.delete(alternate.id());
+            check(profiles.profiles().stream().noneMatch(profile -> profile.id().equals(alternate.id())),
+                    "Deleted profile remained listed");
+        });
+    }
+
+    private static void maps() throws Exception {
+        if (!ClientConfig.isXaerosMinimapLoaded) {
+            check(!GameApi.EXPECT_MAPS, "Release suite did not load Xaero's Minimap");
+            return;
+        }
+        var xaero = _959.server_waypoint.common.client.integrations.MapModIntegrations.find(UploadTarget.XAERO).orElseThrow();
+        await("Xaero waypoint world", xaero::isReady, 30);
+        // @voxel-start
+        var voxel = _959.server_waypoint.common.client.integrations.MapModIntegrations.find(UploadTarget.VOXELMAP).orElseThrow();
+        await("VoxelMap waypoint world", voxel::isReady, 30);
+        // @voxel-end
+        LiveChecks.client(() -> {
+            var config = WaypointClientMod.getClientConfig();
+            config.setSyncNotificationMode(ClientConfig.SyncNotificationMode.TOAST);
+            GameApi.clearToasts(LiveChecks.mc);
+            _959.server_waypoint.common.client.integrations.MapModIntegrations.onClientWaypointDownload(
+                    _959.server_waypoint.common.client.integrations.ClientWaypointSyncEvent.allSynced(), mod());
+            var toast = GameApi.toast(LiveChecks.mc);
+            check(toast != null && toastText(toast).contains("Xaero"), "No map sync toast");
+            // @voxel-start
+            check(toastText(toast).contains("VoxelMap"), "Dual sync did not combine Xaero and VoxelMap");
+            // @voxel-end
+            GameApi.clearToasts(LiveChecks.mc);
+            config.setSyncNotificationMode(ClientConfig.SyncNotificationMode.OFF);
+            _959.server_waypoint.common.client.integrations.MapModIntegrations.onClientWaypointDownload(
+                    _959.server_waypoint.common.client.integrations.ClientWaypointSyncEvent.allSynced(), mod());
+            check(GameApi.toast(LiveChecks.mc) == null, "Map sync Off emitted a toast");
+        });
+    }
+}
+
+final class ToastType {
+    private ToastType() {}
+
+    static Class<? extends net.minecraft.client.gui.components.toasts.Toast> type() {
+        try {
+            return Class.forName("_959.server_waypoint.common.client.WaypointSyncToast", false,
+                    WaypointClientMod.class.getClassLoader()).asSubclass(net.minecraft.client.gui.components.toasts.Toast.class);
+        } catch (ClassNotFoundException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+}

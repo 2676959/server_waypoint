@@ -96,7 +96,7 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
         boolean[] headers = new boolean[this.entries.size()];
         for (int i = 0; i < this.entries.size(); i++) {
             Entry entry = this.entries.get(i);
-            this.entryHeights[i] = entry.layout(this, rowWidth);
+            this.entryHeights[i] = entry.layout(this, Math.max(0, rowWidth - this.entryInset(entry)));
             headers[i] = entry instanceof Header;
         }
         this.entryTops = SettingsListLayout.entryTops(this.entryHeights, headers);
@@ -109,11 +109,16 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
         this.positionEntries();
     }
 
+    /** The list's width less the scrollbar column, before individual entry insets. */
+    public int getRowWidth() {
+        return this.rowWidth();
+    }
+
     /** The width at which no entry wraps, including the always-reserved scrollbar column. */
     public int getPreferredWidth() {
         int widest = 0;
         for (Entry entry : this.entries) {
-            widest = Math.max(widest, entry.preferredWidth(this));
+            widest = Math.max(widest, entry.preferredWidth(this) + this.entryInset(entry));
         }
         return widest + this.SCROLLBAR_WIDTH + SCROLLBAR_GAP;
     }
@@ -297,9 +302,15 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
                 continue;
             }
             Entry entry = this.entries.get(i);
-            if (pointerInside && mouseY >= top && mouseY < entryBottom && highlightsOnHover(entry)) {
+            int left = x + this.entryInset(entry);
+            if (entry instanceof Row row && row.background != null && left < x + rowWidth) {
+                int color = getColor(row.background);
+                int alpha = (color >>> 24) / 4;
+                context.fill(left, top + 1, x + rowWidth, entryBottom - 1, (alpha << 24) | (color & 0xFFFFFF));
+            }
+            if (pointerInside && mouseX >= left && mouseY >= top && mouseY < entryBottom && highlightsOnHover(entry)) {
                 hovered = (Row) entry; // highlightsOnHover holds only for a Row
-                context.fill(x, top, x + rowWidth, entryBottom, getColor(ROW_HOVER_BACKGROUND));
+                context.fill(left, top, x + rowWidth, entryBottom, getColor(ROW_HOVER_BACKGROUND));
             }
             entry.renderEntry(this, context, mouseX, mouseY, deltaTicks);
         }
@@ -371,7 +382,8 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
         int viewportTop = this.getY();
         int viewportBottom = this.getY() + this.height;
         for (int i = 0; i < this.entries.size(); i++) {
-            this.entries.get(i).position(this.getX(), top + this.entryTops[i], viewportTop, viewportBottom);
+            Entry entry = this.entries.get(i);
+            entry.position(this.getX() + this.entryInset(entry), top + this.entryTops[i], viewportTop, viewportBottom);
         }
     }
 
@@ -408,6 +420,11 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
 
     private int rowWidth() {
         return Math.max(0, this.width - this.SCROLLBAR_WIDTH - SCROLLBAR_GAP);
+    }
+
+    /** Balances the reserved scrollbar gutter on the opposite side of a tinted row. */
+    private int entryInset(Entry entry) {
+        return entry instanceof Row row && row.background != null ? this.SCROLLBAR_WIDTH + SCROLLBAR_GAP : 0;
     }
 
     /** An entry of the list: a {@link Header}, a {@link Row} or a {@link WideRow}. */
@@ -526,9 +543,11 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
         private final LayoutElement control;
         private final Renderable controlRenderer;
         private @Nullable Component suffix;
-        private @Nullable AbstractWidget action;
+        private @Nullable LayoutElement action;
+        private @Nullable Renderable actionRenderer;
         private BooleanSupplier actionShown = () -> true;
         private @Nullable Supplier<Component> tooltip;
+        private @Nullable WidgetThemeVariable background;
         private WidgetThemeVariable labelColor = TEXT_PRIMARY;
         private @Nullable ScalableText labelText;
         private @Nullable ScalableText suffixText;
@@ -546,14 +565,21 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
             return this;
         }
 
-        /** A widget in the last column, such as a reset button. */
-        public Row action(AbstractWidget action) {
+        /** Tints this row with a theme color at quarter opacity beneath its hover highlight. */
+        public Row background(WidgetThemeVariable color) {
+            this.background = Objects.requireNonNull(color, "color");
+            return this;
+        }
+
+        /** A widget or composite in the last column, such as a reset button or a pair of icon buttons. */
+        public <A extends LayoutElement & Renderable> Row action(A action) {
             return this.action(action, () -> true);
         }
 
-        /** A conditional action whose column stays reserved while the widget is hidden. */
-        public Row action(AbstractWidget action, BooleanSupplier shown) {
+        /** A conditional action whose column stays reserved while its widgets are hidden. */
+        public <A extends LayoutElement & Renderable> Row action(A action, BooleanSupplier shown) {
             this.action = Objects.requireNonNull(action, "action");
+            this.actionRenderer = action;
             this.actionShown = Objects.requireNonNull(shown, "shown");
             return this;
         }
@@ -564,8 +590,14 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
             return this;
         }
 
+        /** Sets the theme color of the label without changing its layout. */
         public Row labelColor(WidgetThemeVariable color) {
-            this.labelColor = Objects.requireNonNull(color, "color");
+            if (this.labelColor != color) {
+                this.labelColor = Objects.requireNonNull(color, "color");
+                if (this.labelText != null) {
+                    this.labelText.setColor(color);
+                }
+            }
             return this;
         }
 
@@ -577,14 +609,15 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
             return this.action == null ? 0 : VisualPositioning.getVisualWidth(this.action);
         }
 
-        /** Every widget is shown except a conditional action that's hidden now. */
+        /** Every widget is shown except those of a conditional action that's hidden now. */
         @Override
         boolean showsWidget(AbstractWidget widget) {
-            return widget != this.action || this.actionShown.getAsBoolean();
+            return this.actionShown.getAsBoolean() || !this.actionWidgets().contains(widget);
         }
 
         boolean isOverAction(int mouseX, int mouseY) {
-            if (this.action == null || !this.action.visible || !this.actionShown.getAsBoolean()) {
+            if (this.action == null || !this.actionShown.getAsBoolean()
+                    || this.actionWidgets().stream().noneMatch(widget -> widget.visible)) {
                 return false;
             }
             int x = VisualPositioning.getVisualX(this.action);
@@ -601,12 +634,11 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
         int layout(SettingsListWidget list, int rowWidth) {
             int suffixColumn = list.suffixColumnWidth;
             int actionColumn = list.actionColumnWidth;
-            int labelWidth = SettingsListLayout.labelWidth(rowWidth - ROW_LABEL_INDENT,
+            int trailingInset = this.trailingInset();
+            int labelWidth = SettingsListLayout.labelWidth(rowWidth - ROW_LABEL_INDENT - trailingInset,
                     VisualPositioning.getVisualWidth(this.control), suffixColumn, actionColumn);
             if (this.labelText == null) {
                 this.labelText = new ScalableText(0, 0, this.label, ROW_TEXT_SCALE, this.labelColor, list.font);
-            } else {
-                this.labelText.setColor(this.labelColor);
             }
             this.labelText.setWidth(labelWidth);
             if (this.suffix != null) {
@@ -624,6 +656,9 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
             pack.setCrossAxisAlignment(WidgetPack.CrossAxisAlignment.CENTER);
             pack.addChild(SpacerElement.width(ROW_LABEL_INDENT), Direction.FORWARD);
             pack.addChild(this.labelText, Direction.FORWARD);
+            if (trailingInset > 0) {
+                pack.addChild(SpacerElement.width(trailingInset), Direction.REVERSE);
+            }
             if (actionColumn > 0) {
                 int actionWidth = this.actionWidth();
                 if (this.action != null) {
@@ -664,16 +699,20 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
                 renderPart(context, this.suffixText, mouseX, mouseY, deltaTicks);
             }
             renderPart(context, this.controlRenderer, mouseX, mouseY, deltaTicks);
-            if (this.action != null && this.actionShown.getAsBoolean()) {
-                renderPart(context, this.action, mouseX, mouseY, deltaTicks);
+            if (this.actionRenderer != null && this.actionShown.getAsBoolean()) {
+                renderPart(context, this.actionRenderer, mouseX, mouseY, deltaTicks);
             }
         }
 
         @Override
         int preferredWidth(SettingsListWidget list) {
-            return ROW_LABEL_INDENT + SettingsListLayout.rowPreferredWidth(
+            return ROW_LABEL_INDENT + this.trailingInset() + SettingsListLayout.rowPreferredWidth(
                     Math.round(list.font.width(this.label) * ROW_TEXT_SCALE), VisualPositioning.getVisualWidth(this.control),
                     list.suffixColumnWidth, list.actionColumnWidth);
+        }
+
+        private int trailingInset() {
+            return this.background == null ? 0 : ROW_LABEL_INDENT;
         }
 
         @Override
@@ -682,6 +721,14 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
             if (this.action != null) {
                 this.action.visitWidgets(consumer);
             }
+        }
+
+        private List<AbstractWidget> actionWidgets() {
+            List<AbstractWidget> widgets = new ArrayList<>();
+            if (this.action != null) {
+                this.action.visitWidgets(widgets::add);
+            }
+            return widgets;
         }
     }
 

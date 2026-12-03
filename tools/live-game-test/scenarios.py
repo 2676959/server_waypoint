@@ -6,21 +6,29 @@ def version(value):
     return tuple(int(part) for part in value.split("."))
 
 
-def source_for(target, voxelmap, core=False):
-    name = "CoreChecks.java.template" if core else "LiveChecks.java.template"
-    source = Path(__file__).with_name("java").joinpath(name).read_text()
+def source_for(target, voxelmap, suite="editor"):
+    release = suite.startswith("release")
+    name = "CoreChecks.java.template" if suite == "core" or release else "LiveChecks.java.template"
+    templates = Path(__file__).with_name("java")
+    source = (templates / name).read_text()
+    if release:
+        source = source.replace('} else {\n            throw new IllegalArgumentException("Unknown core check: " + op);',
+                                '} else {\n            ReleaseChecks.run(op);')
+        source += (templates / "ReleaseChecks.java.template").read_text()
     output, skip = [], False
     for line in source.splitlines(keepends=True):
         if "// @voxel-start" in line:
             skip = not voxelmap
-        elif "// @voxel-end" in line:
+        elif "// @release-start" in line:
+            skip = not release
+        elif "// @voxel-end" in line or "// @release-end" in line:
             skip = False
         elif not skip:
             output.append(line)
     return "".join(output)
 
 
-def api_for(target, voxelmap):
+def api_for(target, voxelmap, suite="editor"):
     minecraft, loader = target.rsplit("-", 1)
     current = version(minecraft)
     screen = "mc.gui.screen()" if current >= (26, 2) else "mc.screen"
@@ -53,6 +61,65 @@ def api_for(target, voxelmap):
         load = 'mc.createWorldOpenFlows().openWorld("live-editor-verification", () -> {});'
     label = "((RightClickOption) option).getDisplayName()" + (".getString()" if current >= (26, 3) or loader == "forge" and current >= (26,) else "")
     voxel = "_959.server_waypoint.common.client.integrations.MapModIntegrations.syncNow(_959.server_waypoint.core.network.upload.UploadTarget.VOXELMAP, _959.server_waypoint.common.client.WaypointClientMod.getInstance());" if voxelmap else ""
+    if suite.startswith("release"):
+        click_at = click.replace("com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT", "button")
+        toasts = ("mc.gui.toastManager()" if current >= (26, 2) else
+                  "mc.getToastManager()" if current >= (1, 21, 2) else "mc.getToasts()")
+        hud = "mc.gui.hud" if current >= (26, 2) else "mc.gui"
+        message = ("net.minecraft.client.multiplayer.chat.GuiMessage" if current >= (26,)
+                   else "net.minecraft.client.GuiMessage")
+        click_command = ("event instanceof net.minecraft.network.chat.ClickEvent.RunCommand run ? run.command() : null"
+                         if current >= (1, 21, 5) else
+                         "event.getAction() == net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND ? event.getValue() : null")
+        release = f'''    public static final boolean EXPECT_MAPS = {str(suite == "release").lower()};
+
+    public static boolean clickAt(Screen screen, double x, double y, int button) {{
+        return {click_at};
+    }}
+
+    public static double playerX(Minecraft mc) {{
+        return mc.player.getX();
+    }}
+
+    public static Iterable<net.minecraft.world.entity.Entity> entities(Minecraft mc) {{
+        return mc.level.entitiesForRendering();
+    }}
+
+    public static java.util.List<net.minecraft.network.chat.Component> chat(Minecraft mc) {{
+        var chat = {hud}.getChat();
+        for (var field : chat.getClass().getDeclaredFields()) {{
+            if (!java.util.List.class.isAssignableFrom(field.getType())) continue;
+            try {{
+                field.setAccessible(true);
+                var list = (java.util.List<?>) field.get(chat);
+                if (!list.isEmpty() && list.get(0) instanceof {message}) {{
+                    return list.stream().map(value -> (({message}) value).content()).toList();
+                }}
+            }} catch (IllegalAccessException failure) {{
+                throw new AssertionError(failure);
+            }}
+        }}
+        return java.util.List.of();
+    }}
+
+    public static String clickCommand(net.minecraft.network.chat.ClickEvent event) {{
+        return {click_command};
+    }}
+
+    public static void clearChat(Minecraft mc) {{
+        {hud}.getChat().clearMessages(false);
+    }}
+
+    public static Object toast(Minecraft mc) {{
+        return {toasts}.getToast(ToastType.type(), net.minecraft.client.gui.components.toasts.Toast.NO_TOKEN);
+    }}
+
+    public static void clearToasts(Minecraft mc) {{
+        {toasts}.clear();
+    }}
+'''
+    else:
+        release = ""
     return f'''import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -95,6 +162,7 @@ public final class GameApi {{
         {disconnect}
     }}
 
+{release}
     public static String label(Object option) {{
         return {label};
     }}

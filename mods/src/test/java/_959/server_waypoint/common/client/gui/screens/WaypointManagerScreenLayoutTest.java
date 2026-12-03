@@ -57,8 +57,8 @@ class WaypointManagerScreenLayoutTest {
         WaypointManagerScreen.ManagerLayoutGeometry geometry =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 480);
 
-        assertEquals(394, geometry.contentHeight());
-        assertEquals(379, geometry.waypointListHeight(11));
+        assertEquals(382, geometry.contentHeight());
+        assertEquals(367, geometry.waypointListHeight(11));
 
         WaypointManagerScreen.ManagerLayoutGeometry shorter =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 200);
@@ -70,10 +70,10 @@ class WaypointManagerScreenLayoutTest {
         WaypointManagerScreen.ManagerLayoutGeometry geometry =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 200);
 
-        assertEquals(164, geometry.contentHeight());
-        assertEquals(172, geometry.panelHeight());
-        assertEquals(14, geometry.panelY());
-        assertEquals(186, geometry.panelY() + geometry.panelHeight());
+        assertEquals(153, geometry.contentHeight());
+        assertEquals(161, geometry.panelHeight());
+        assertEquals(12, geometry.panelY());
+        assertEquals(173, geometry.panelY() + geometry.panelHeight());
     }
 
     @Test
@@ -129,13 +129,44 @@ class WaypointManagerScreenLayoutTest {
     }
 
     @Test
+    void searchFieldStopsOneGapShortOfTheAddButton() {
+        WaypointManagerScreen.ManagerLayoutGeometry geometry =
+                WaypointManagerScreen.calculateLayoutGeometry(854, 480);
+
+        // The list column is 325 pixels wide; Add is an 11-pixel square at its right end.
+        assertEquals(310, geometry.searchFieldWidth(11, true));
+        assertEquals(325, geometry.searchFieldWidth(11, false));
+    }
+
+    @Test
+    void detailsFillTheirPanelUnlessAFooterButtonShows() {
+        WaypointManagerScreen.ManagerLayoutGeometry geometry =
+                WaypointManagerScreen.calculateLayoutGeometry(854, 480);
+
+        // The details content spans y 42 to 424 and x 471 to 744.
+        assertEquals(382, geometry.detailsHeight(0));
+        assertEquals(367, geometry.detailsHeight(11));
+        assertEquals(413, geometry.detailsFooterY(11));
+        assertEquals(42 + 367 + 4, geometry.detailsFooterY(11));
+        assertEquals(668, geometry.detailsFooterX(76));
+    }
+
+    @Test
+    void leavesRoomForTheFooterAndPanelMarginAt320By240() {
+        WaypointManagerScreen.ManagerLayoutGeometry geometry =
+                WaypointManagerScreen.calculateLayoutGeometry(320, 240);
+        assertTrue(geometry.panelY() >= 12);
+        assertTrue(geometry.panelY() + geometry.panelHeight() + 12 <= 226);
+    }
+
+    @Test
     void contentHeightUsesPercentageAndMaximumClamp() {
         WaypointManagerScreen.ManagerLayoutGeometry medium =
                 WaypointManagerScreen.calculateLayoutGeometry(854, 480);
         WaypointManagerScreen.ManagerLayoutGeometry tall =
                 WaypointManagerScreen.calculateLayoutGeometry(1280, 1000);
 
-        assertEquals(394, medium.contentHeight());
+        assertEquals(382, medium.contentHeight());
         assertEquals(400, tall.contentHeight());
     }
 }

@@ -86,6 +86,23 @@ class BatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "--hmcl"):
                 clients.find_hmcl()
 
+    def test_launch_script_requires_explicit_helper_and_hashes_it(self):
+        clients = self.module("clients")
+        runner = self.module("runner")
+        helper = self.root / "helper.jar"
+        helper.write_bytes(b"launcher helper")
+        script = self.root / "launch.sh"
+        script.write_text(f'/fake/java "-javaagent:{helper}" Launcher --gameDir "{self.root}"\n')
+        row = {}
+        with self.assertRaisesRegex(ValueError, "--allow-launcher-agent"):
+            clients.approve_launch_script(row, script, set())
+        clients.approve_launch_script(row, script, {helper.resolve()})
+        self.assertEqual(row["launcher_agents"], [{"path": str(helper.resolve()), "sha256": runner.sha256(helper)}])
+        helper.write_bytes(b"changed")
+        launch, _ = runner.read_launch_script(script)
+        with self.assertRaisesRegex(ValueError, "hash changed"):
+            runner.isolated_launch(launch, self.root, 1024, row["launcher_agents"])
+
     def test_diagnostics_deduplicate_logs_keep_causes_and_fail_on_runtime_errors(self):
         diagnostics = self.module("diagnostics")
         game = self.root / "game"
@@ -132,6 +149,32 @@ class BatchTests(unittest.TestCase):
         self.assertTrue(all(entry.get("ignore_reason") for entry in entries))
         self.assertIn("Invalid session id", entries[0]["message"])
 
+    def test_offline_authentication_exclusion_requires_known_rejection(self):
+        diagnostics = self.module("diagnostics")
+        game = self.root / "game"
+        game.mkdir()
+        (game / "stdout.log").write_text(
+            "[12:00:00] [Render thread/ERROR] [minecraft/Minecraft]: Failed to verify authentication\n"
+            "com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401\n"
+            "[12:00:01] [Render thread/ERROR]: Failed to fetch user properties\n"
+            "java.lang.IllegalStateException: unexpected failure\n")
+        entries = diagnostics.collect_diagnostics(self.root)
+        self.assertTrue(entries[0]["ignored"])
+        self.assertFalse(entries[1]["ignored"])
+
+    def test_debug_stack_trace_keeps_its_logged_severity(self):
+        diagnostics = self.module("diagnostics")
+        game = self.root / "game"
+        (game / "logs").mkdir(parents=True)
+        (game / "logs/debug.log").write_text(
+            "[12:00:00] [Worker/DEBUG] [io.netty/]: Direct buffer constructor unavailable\n"
+            "java.lang.UnsupportedOperationException: Reflective setAccessible(true) disabled\n"
+            "[12:00:01] [Worker/ERROR] [net.minecraft/]: Failed to launch\n"
+            "java.lang.IllegalStateException: invalid world data\n")
+        entries = diagnostics.collect_diagnostics(self.root)
+        self.assertEqual(len(entries), 1)
+        self.assertIn("invalid world data", entries[0]["message"])
+
     def test_missing_clients_all_reported_without_verbose_tracebacks(self):
         batch = self.module("batch")
         args = SimpleNamespace(versions=["1.21-fabric", "1.20.1-forge"],
@@ -158,7 +201,7 @@ class BatchTests(unittest.TestCase):
                                clients=self.root / "versions", repo=self.root / "repo",
                                logs=self.root / "results", jdk=self.root / "jdk", hmcl=None,
                                exports=[self.root / "exports"], suite="editor", jobs=2,
-                               heap=1024, startup_timeout=30, step_timeout=30)
+                               heap=1024, startup_timeout=30, step_timeout=30, allow_launcher_agent=[])
         args.clients.mkdir()
         args.exports[0].mkdir()
         (args.jdk / "bin").mkdir(parents=True)

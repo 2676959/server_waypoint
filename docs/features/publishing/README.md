@@ -2,6 +2,7 @@
 
 Server Waypoint publishes Fabric, Forge and NeoForge artifacts to Modrinth and CurseForge. Paper and Velocity artifacts publish to Modrinth only; the CurseForge project is a Minecraft mod project.
 
+- [4.1.0 in-game verification](validation/2026-11-27-4.1.0-in-game.md)
 - [4.0.0 release checklist](plans/2026-10-15-4.0.0-release.md)
 - [4.0.0 platform metadata](specs/4.0.0-metadata.md)
 - [4.0.0 preparation results](validation/2026-10-15-4.0.0.md)

@@ -8,6 +8,8 @@ import _959.server_waypoint.core.network.SinglePacketMessage;
 import _959.server_waypoint.core.network.buffer.*;
 import net.minecraft.client.Minecraft;
 
+import java.util.function.Consumer;
+import java.util.function.ToLongFunction;
 
 //? if fabric && >= 1.20.5 {
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -20,6 +22,23 @@ import net.minecraft.client.player.LocalPlayer;
  * handle mod custom payloads for fabric and neoforge
  * */
 public class S2CPayloadHandler {
+    public static void dispatch(Consumer<WaypointClientMod> action) {
+        dispatch(action, client -> client.collections().generation());
+    }
+
+    private static void dispatch(Consumer<WaypointClientMod> action, ToLongFunction<WaypointClientMod> currentGeneration) {
+        Minecraft minecraft = Minecraft.getInstance();
+        var connection = minecraft.getConnection();
+        var account = minecraft.getUser().getProfileId();
+        WaypointClientMod client = WaypointClientMod.getInstance();
+        long generation = currentGeneration.applyAsLong(client);
+        minecraft.execute(() -> {
+            if (connection != null && minecraft.getConnection() == connection
+                    && account.equals(minecraft.getUser().getProfileId())
+                    && generation == currentGeneration.applyAsLong(client)) action.accept(client);
+        });
+    }
+
     public interface CustomPayloadHandler<M extends SinglePacketMessage, P extends ModPayload> {
         void messageHandler(M message);
         M payloadToMessage(P payload);
@@ -46,7 +65,8 @@ public class S2CPayloadHandler {
 
         @Override
         public void messageHandler(ServerHandshakeBuffer buffer) {
-            WaypointClientMod.getInstance().onServerHandshake(buffer);
+            // A passive Local profile change can invalidate edit selections without changing the backend.
+            dispatch(client -> client.onServerHandshake(buffer), WaypointClientMod::connectionGeneration);
         }
     }
 
@@ -58,7 +78,7 @@ public class S2CPayloadHandler {
 
         @Override
         public void messageHandler(MessageChunkBuffer buffer) {
-            WaypointClientMod.getInstance().onMessageChunk(buffer);
+            dispatch(client -> client.onMessageChunk(buffer));
         }
     }
 
@@ -70,15 +90,7 @@ public class S2CPayloadHandler {
 
         @Override
         public void messageHandler(UploadRequestBuffer buffer) {
-            Minecraft client = Minecraft.getInstance();
-            var connection = client.getConnection();
-            client.execute(() -> {
-                if (connection != null && client.getConnection() == connection) {
-                    WaypointClientMod.getInstance().sendChunkedMessageToServer(
-                            MapModIntegrations.collectUpload(buffer)
-                    );
-                }
-            });
+            dispatch(client -> client.sendChunkedMessageToServer(MapModIntegrations.collectUpload(buffer)));
         }
     }
 

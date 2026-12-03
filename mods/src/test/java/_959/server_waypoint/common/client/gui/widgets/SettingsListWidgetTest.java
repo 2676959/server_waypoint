@@ -2,6 +2,7 @@
 package _959.server_waypoint.common.client.gui.widgets;
 
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow;
+import _959.server_waypoint.common.client.gui.layout.VisualPositioning;
 import _959.server_waypoint.common.client.gui.layout.WidgetStack;
 import _959.server_waypoint.common.client.gui.TestFont;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import static _959.server_waypoint.common.client.gui.render.DrawContextHelper.NO_MOUSE;
+import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.SUCCESS_BACKGROUND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,6 +28,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * hover.
  */
 class SettingsListWidgetTest {
+    @Test
+    void tintedRowsInsetTheirControlsFromTheRightEdge() {
+        SettingsListWidget list = new SettingsListWidget(new TestFont());
+        list.setWidth(200);
+        list.setHeight(80);
+        IconButton tintedAction = button(true);
+        IconButton plainAction = button(true);
+        list.setEntries(List.of(
+                row(button(true), null).background(SUCCESS_BACKGROUND).action(tintedAction),
+                row(button(true), null).action(plainAction)));
+
+        int rowRight = list.getX() + list.getRowWidth();
+        assertEquals(rowRight - 6, VisualPositioning.getVisualX(tintedAction) + VisualPositioning.getVisualWidth(tintedAction));
+        assertEquals(rowRight, VisualPositioning.getVisualX(plainAction) + VisualPositioning.getVisualWidth(plainAction));
+    }
+
     @Test
     void conditionalActionTracksValuesAndStaysHiddenAfterRelayoutAndScrolling() {
         AtomicBoolean differsFromDefault = new AtomicBoolean(false);
@@ -59,6 +77,41 @@ class SettingsListWidgetTest {
         list.refreshWidgetVisibility();
         assertTrue(reset.visible);
         assertEquals(controlX, reset.getX());
+    }
+
+    @Test
+    void aCompositeActionIsShownWithItsConditionAndKeepsTheRowTooltipOffItsWidgets() {
+        AtomicBoolean shown = new AtomicBoolean(false);
+        IconButton rename = button(true);
+        IconButton delete = button(true);
+        SettingsListWidget.Row row = row(button(false), null).action(composite(rename, delete), shown::get);
+        SettingsListWidget list = new SettingsListWidget(new TestFont());
+        list.setWidth(200);
+        list.setHeight(80);
+        list.setEntries(List.of(row));
+
+        assertTrue(row.owns(delete));
+        assertFalse(rename.visible);
+        assertFalse(delete.visible);
+        assertFalse(row.isInteractive());
+
+        shown.set(true);
+        list.refreshWidgetVisibility();
+        assertTrue(rename.visible);
+        assertTrue(delete.visible);
+        assertTrue(row.isInteractive());
+        assertTrue(row.isOverAction(delete.getX(), delete.getY()));
+    }
+
+    @Test
+    void aControlAsWideAsTheRowNeedsExactlyTheListsWidth() {
+        SettingsListWidget list = new SettingsListWidget(new TestFont());
+        list.setWidth(200);
+        IconButton control = button(true);
+        control.setWidth(list.getRowWidth());
+        list.setEntries(List.of(new SettingsListWidget.WideRow(control)));
+
+        assertEquals(200, list.getPreferredWidth());
     }
 
     @Test

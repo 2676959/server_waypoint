@@ -47,7 +47,7 @@ def load_manifest(path, repo):
             raise ValueError("Unknown Stonecutter target: " + row["target"])
         if not re.fullmatch(r"[0-9.]+", row["minecraft"]):
             raise ValueError("Invalid Minecraft version")
-        if row.get("suite", "editor") not in {"editor", "core"}:
+        if row.get("suite", "editor") not in {"editor", "core", "release", "release-core"}:
             raise ValueError("Unknown profile suite")
         script = Path(row["launch_script"])
         if not script.is_absolute():
@@ -100,8 +100,8 @@ def prepare(repo, manifest, output, jdk, selected):
     targets = sorted({row["target"] for row in rows})
     for target in targets:
         suites = {row.get("suite", "editor") for row in rows if row["target"] == target}
-        if "core" in suites and len(suites) > 1:
-            raise ValueError("Prepare core and editor profiles for the same target separately: " + target)
+        if len(suites) > 1:
+            raise ValueError("Prepare different suites for the same target separately: " + target)
     command([str(repo / "gradlew"), "-I", str(TOOL / "inputs.init.gradle.kts"),
              "-PliveGameOutput=" + str(output), "--console=plain", "--no-configuration-cache",
              *[":mods:" + target + ":liveGameTestInputs" for target in targets]],
@@ -133,13 +133,14 @@ def prepare(repo, manifest, output, jdk, selected):
         voxelmap = "voxelmap_" + loader in props
         production = paths(inputs / "production.paths")[0]
         source = home / "LiveChecks.java"
-        core = all(row.get("suite") == "core" for row in rows if row["target"] == target)
+        suite = next(row.get("suite", "editor") for row in rows if row["target"] == target)
+        core = suite in {"core", "release-core"}
         if core:
             runtime_mods = [path for path in runtime_mods if not any(
                 mod in path.name for mod in ("xaeros-minimap", "xaeros-world-map", "xaerolib", "voxelmap"))]
-        source.write_text(source_for(target, voxelmap, core))
+        source.write_text(source_for(target, voxelmap and not core, suite))
         api = home / "GameApi.java"
-        api.write_text(api_for(target, voxelmap))
+        api.write_text(api_for(target, voxelmap and not core, suite))
         helper_classes = fresh_directory(home / "classes")
         command([javac, "-proc:none", "--release", "17", "-cp", os.pathsep.join(map(str, cp)),
                  "-d", str(helper_classes), str(source), str(api)], home / "compile.log")
@@ -161,7 +162,7 @@ def prepare(repo, manifest, output, jdk, selected):
         command([java, "-Xmx128M", "-cp", os.pathsep.join([str(output / "tools.jar"), *map(str, tool_cp)]),
                  "ListMixinTargets", str(production),
                  *(["--optional-map-mods"] if core else [])], home / "runtime.targets")
-        builds[target] = {"voxelmap": voxelmap, "helper_sha256": sha256(helper),
+        builds[target] = {"voxelmap": voxelmap and not core, "helper_sha256": sha256(helper),
                           "targets_sha256": sha256(home / "runtime.targets"), "jars": [
             {"path": str(path.resolve()), "name": path.name, "sha256": sha256(path)}
             for path in [production, *runtime_mods]]}
