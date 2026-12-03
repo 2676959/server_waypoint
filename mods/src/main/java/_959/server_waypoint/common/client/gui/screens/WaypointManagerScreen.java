@@ -152,7 +152,10 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
                 WidgetTextures.LAN_SERVERS_ICON,
                 this::setShowingRemote
         );
-        this.serverListWidget = new ServerListWidget(DIMENSION_ICON_SIZE, DIMENSION_ICON_GAP, server -> refreshRemoteSelectors(true));
+        this.serverListWidget = new ServerListWidget(DIMENSION_ICON_SIZE, DIMENSION_ICON_GAP, server -> {
+            refreshRemoteSelectors(true);
+            refreshFooter();
+        });
         this.selectorSeparator = new SeparatorWidget(0, 0, LEFT_PART_WIDTH, 1);
         this.serverControlSeparator = new SeparatorWidget(0, 0, LEFT_PART_WIDTH, 1);
         dimensionListWidget = new DimensionListWidget(
@@ -646,7 +649,9 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         var world = this.minecraft.getSingleplayerServer();
         var server = this.minecraft.getCurrentServer();
         String place = world != null ? world.getWorldData().getLevelName() : server == null ? null : server.ip;
-        this.footer.refresh(this.layoutGeometry, world != null, place);
+        var serverId = this.showingRemote ? this.serverListWidget.getSelectedEntry() : null;
+        this.footer.refresh(this.layoutGeometry, world != null, place,
+                serverId == null ? null : this.remoteServers.get(serverId));
     }
 
     private void layoutStatusMessage() {
@@ -680,7 +685,6 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     @Override
     public void tick() {
         super.tick();
-        this.refreshFooter();
         if (this.builtState == ManagerViewState.READY && this.showingRemote && !this.remotePanel.tick()) {
             // Step 18: a catalog session change in the remote view closed the manager.
             return;
@@ -698,15 +702,15 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             this.rebuildWidgets();
             return;
         }
-        if (state != ManagerViewState.READY) {
-            return;
+        if (state == ManagerViewState.READY) {
+            if (this.showingRemote) {
+                refreshRemoteSelectors(false);
+            } else {
+                waypointListWidget.refreshDistanceSortIfPlayerMoved();
+            }
+            updateRemoteServerAvailability();
         }
-        if (this.showingRemote) {
-            refreshRemoteSelectors(false);
-        } else {
-            waypointListWidget.refreshDistanceSortIfPlayerMoved();
-        }
-        updateRemoteServerAvailability();
+        this.refreshFooter();
     }
 
     @Override
@@ -1127,6 +1131,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         ));
         updatePanelVisibility();
         refreshRemoteOptions();
+        refreshFooter();
     }
 
     private void refreshRemoteOptions() {

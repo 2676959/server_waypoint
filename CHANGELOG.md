@@ -2,7 +2,7 @@
 
 ## Server Waypoint 4.1.0
 
-A feature release: private waypoints saved on the server, local waypoints saved on the client, a server-side world marker, configurable teleport shortcuts, waypoint update notifications and server settings for announcements and uploads.
+This release adds private waypoints on the server, local waypoints on the client, a server-side world marker, and a waypoint manager status bar. It also adds configurable teleport shortcuts, waypoint update notifications and server settings for announcements and uploads.
 
 ### Before you update
 
@@ -24,13 +24,15 @@ A feature release: private waypoints saved on the server, local waypoints saved 
 ### Local waypoints
 
 - With the client mod, you can keep your own waypoints on your client, separately for each account and server or singleplayer world. They render on any server, including servers without Server Waypoint, and need no map mod.
-- **Local waypoint profiles**, above the manager's panels, creates, selects, renames and deletes profiles. On a server running 4.1.0, your client picks that server's profile automatically. You can choose another one yourself, and the choice is remembered.
+- Switch Local profiles from the waypoint manager's status bar. Open **Manage profiles…** to create, rename or delete profiles. On a server running 4.1.0, the client selects the profile saved for that backend. You can choose another profile from the menu.
+- On servers without Server Waypoint, choose **Bind profile to this world** to let the client recognize that world on future joins through the same address. If several saved worlds match, the manager asks you to choose. **Use once** applies a profile for the current visit. **Rebind to this profile** changes the saved association without moving waypoints between profiles.
 - Each profile has its own teleport command for Local waypoints, by default `/execute in {dimension} run tp @s {x} {y} {z} {yaw} ~`. The server decides whether you can run it.
 
 ### Waypoint manager
 
 - A collection dropdown shows **Combined** (the default, with each entry's source labelled), **Shared**, **Private** or **Local**. Search, sorting and selection keep each entry's source.
 - **Add** saves to Local in the Combined view, or to the collection shown; the form's **Collection** field changes the destination. **Copy** creates an independent copy of a waypoint in any collection.
+- The status bar shows the connected server's sync state and, in Remote view, the selected server's catalog status. Hover or focus the status to see the connected world and the availability of Shared, Private and Local waypoints. When a server reports an incompatible protocol version, the tooltip identifies the older side and shows both versions.
 - **Teleport shortcut** under **Client Settings → Waypoint Manager** chooses **Keyboard key** (the default), **Double-click**, **Right-click** or **Middle-click** on a waypoint row. **Teleport key** changes the key from `T` ([#36](https://github.com/2676959/server_waypoint/issues/36)).
 - **Close after teleport** (on by default) closes the manager when it sends a teleport command.
 - In the add and edit forms, typing `-` in a coordinate field adds a minus sign wherever the cursor is, and `+` removes it.
@@ -56,6 +58,7 @@ A feature release: private waypoints saved on the server, local waypoints saved 
 
 ### Fixes
 
+- Forge clients mark waypoint packets as handled after decoding and dispatching them. This prevents a second receive attempt on the consumed payload and the resulting empty-payload errors.
 - NeoForge: fixed a startup crash alongside MiniMOTD and other mods that bundle their own Adventure library ([#37](https://github.com/2676959/server_waypoint/issues/37)). The NeoForge JARs now relocate their Adventure classes.
 - NeoForge 1.21–1.21.5: fixed a crash when a text field appeared.
 - Xaero's World Map: long initials on synced waypoints are shortened to fit the map icon.

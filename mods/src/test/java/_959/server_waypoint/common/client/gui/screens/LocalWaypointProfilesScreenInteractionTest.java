@@ -7,6 +7,8 @@ import _959.server_waypoint.common.client.local.LocalWaypointFingerprint;
 import _959.server_waypoint.common.client.local.LocalWaypointProfiles;
 import _959.server_waypoint.common.client.local.LocalWaypointProfiles.Profile;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.crossserver.RemoteCatalogState;
+import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -95,27 +97,51 @@ class LocalWaypointProfilesScreenInteractionTest {
     @Test
     void footerFollowsTheManagerPanelsWhenResized() {
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
-        footer.refresh(calculateLayoutGeometry(427, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(427, 240), false, "test", null);
         assertEquals(26, footer.statusWidget().getX());
         assertEquals(211, footer.statusWidget().getY());
         assertEquals(12, footer.statusWidget().getHeight());
         assertEquals(396, footer.profileMenu().getX() + footer.profileMenu().getWidth());
 
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         assertEquals(12, footer.statusWidget().getX());
         assertEquals(211, footer.statusWidget().getY());
         assertEquals(304, footer.profileMenu().getX() + footer.profileMenu().getWidth());
 
-        footer.refresh(calculateLayoutGeometry(854, 480), false, "test");
+        footer.refresh(calculateLayoutGeometry(854, 480), false, "test", null);
         assertEquals(106, footer.statusWidget().getX());
         assertEquals(430, footer.statusWidget().getY());
         assertEquals(744, footer.profileMenu().getX() + footer.profileMenu().getWidth());
     }
 
     @Test
+    void footerShowsTheSelectedRemoteStatusAndPreservesConnectionDiagnostics() {
+        var footer = new WaypointManagerFooter(new TestFont(), client, () -> { });
+        var wide = calculateLayoutGeometry(854, 480);
+        var narrow = calculateLayoutGeometry(220, 240);
+        var remote = new CatalogReceiver.View(null, RemoteCatalogState.UNAVAILABLE, "Creative", null, "minecraft:compass");
+        footer.refresh(wide, false, "test", null);
+        String connection = footer.statusWidget().getMessage().getString();
+
+        footer.refresh(wide, false, "test", remote);
+        String combined = footer.statusWidget().getMessage().getString();
+        assertTrue(combined.contains("waypoint.remote.gui.server_status"));
+        assertTrue(combined.contains(connection));
+
+        footer.refresh(narrow, false, "test", remote);
+        var label = footer.statusWidget().getMessage();
+        assertTrue(label.getString().contains("waypoint.remote.gui.server_status"));
+        assertFalse(label.getString().contains(connection));
+        assertTrue(collectNarration(footer.statusWidget()::updateNarration).contains(connection));
+
+        footer.refresh(narrow, false, "test", null);
+        assertEquals(connection, footer.statusWidget().getMessage().getString());
+    }
+
+    @Test
     void footerOffersTheActiveProfileAndSwitchesInPlace() {
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         var menu = footer.profileMenu();
         var rows = menu.getMenuItems();
         assertEquals("Default", rows.get(0).getMessage().getString());
@@ -123,7 +149,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         rows.get(0).onClick(0, 0);
         assertEquals(original, client.localProfiles().active().id());
         assertFalse(closed);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         rows = menu.getMenuItems();
         rows.get(rows.size() - 1).onClick(0, 0);
         assertTrue(closed);
@@ -132,7 +158,7 @@ class LocalWaypointProfilesScreenInteractionTest {
     @Test
     void footerDiscardsChoicesFromABackendThatIsNoLongerCurrent() throws Exception {
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         var menu = footer.profileMenu();
         menu.setExpanded(true);
         var stale = menu.getMenuItems().get(0);
@@ -140,7 +166,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         UUID other = client.localProfiles().active().id();
         stale.onClick(0, 0);
         assertEquals(other, client.localProfiles().active().id());
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "other");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "other", null);
         assertFalse(menu.isExpanded());
         assertTrue(collectNarration(menu::updateNarration).contains("waypoint.manager.footer.profiles_changed"));
     }
@@ -155,7 +181,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(13, dimension, List.of(dimension),
                 dimension, false));
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         var menu = footer.profileMenu();
         assertTrue(menu.active);
         assertTrue(menu.getMenuItems().stream().noneMatch(row -> row.getMessage().getString().startsWith("✔")));
@@ -170,7 +196,7 @@ class LocalWaypointProfilesScreenInteractionTest {
     void footerKeepsCurrentProfileOnStorageFailure() throws Exception {
         var profiles = client.localProfiles();
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         Path index = profiles.directory().resolve("index.json");
         Files.move(index, index.resolveSibling("index-backup.json"));
         Files.createDirectory(index);
@@ -178,7 +204,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         footer.profileMenu().getMenuItems().get(0).onClick(0, 0);
         assertEquals(survival, profiles.active().id());
         assertFalse(closed);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         assertTrue(collectNarration(footer.profileMenu()::updateNarration).contains("waypoint.local.storage_failed"));
     }
 
@@ -187,7 +213,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         String name = "A long profile name that cannot fit in a narrow status bar";
         client.localProfiles().rename(original, name);
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         var menu = footer.profileMenu();
         menu.setExpanded(true);
         assertTrue(menu.keyPressed(InputConstants.KEY_DOWN, 0, 0));
@@ -198,7 +224,7 @@ class LocalWaypointProfilesScreenInteractionTest {
     void footerMenuConsumesWheelInputBeforeTheControlsItCovers() throws Exception {
         for (int i = 0; i < 9; i++) client.localProfiles().create("Profile " + i);
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
-        footer.refresh(calculateLayoutGeometry(320, 240), false, "test");
+        footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
         var menu = footer.profileMenu();
         menu.setExpanded(true);
         var first = menu.getMenuItems().get(0);

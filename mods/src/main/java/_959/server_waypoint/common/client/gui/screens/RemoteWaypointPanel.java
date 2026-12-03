@@ -24,7 +24,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
 import _959.server_waypoint.core.waypoint.WaypointSorting;
 import _959.server_waypoint.text.chat.DimensionStyle;
-import _959.server_waypoint.text.feedback.RemoteRefs;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -37,8 +36,6 @@ import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.
 
 /** Read-only remote panel owned and rendered by the waypoint manager. */
 final class RemoteWaypointPanel {
-    static final int FOOTER_GAP = 4;
-    static final int TREE_ROW_HEIGHT = 20;
     private static final int EMPTY_MESSAGE_INSET = 5;
     private static final int DETAILS_ACTION_GAP = 4;
     private final Font font;
@@ -56,13 +53,6 @@ final class RemoteWaypointPanel {
     private boolean reversed;
     private boolean grouped = true;
     private WaypointSorting.SortMode sortMode = WaypointSorting.SortMode.NAME;
-    private final ScalableText footer;
-    private boolean footerVisible;
-    private boolean footerHasServer;
-    private int listX;
-    private int listY;
-    private int listWidth;
-    private int listHeight;
     private final Runnable teleportCommandSubmitted;
     // A failed teleport's message; shown until the selection changes or a retry is submitted.
     private @Nullable String failure;
@@ -77,19 +67,6 @@ final class RemoteWaypointPanel {
         this.teleportButton = new TranslucentButton(0, 0, 100, 16,
                 Component.translatable("waypoint.remote.gui.teleport"), this::teleport, AnchorMode.OUTLINE);
         this.teleportButton.setTooltip(Component.translatable("waypoint.remote.gui.teleport_hint"));
-        this.footer = new ScalableText(0, 0, Component.empty(), TEXT_MUTED, font);
-    }
-
-    record ListAreaSplit(int treeHeight, boolean footerVisible) { }
-
-    /**
-     * Splits the list area below the search field between the tree and the status footer. The
-     * footer needs a selected server and must leave the tree at least one row.
-     */
-    static ListAreaSplit splitListArea(int height, int footerHeight, boolean hasServer) {
-        int treeHeight = height - FOOTER_GAP - footerHeight;
-        if (!hasServer || treeHeight < TREE_ROW_HEIGHT) return new ListAreaSplit(Math.max(1, height), false);
-        return new ListAreaSplit(treeHeight, true);
     }
 
     void register(Consumer<AbstractWidget> register) {
@@ -100,11 +77,10 @@ final class RemoteWaypointPanel {
 
     /** Receives the whole list area below the search field and the details content area. */
     void layout(int x, int y, int width, int height, int detailsX, int detailsY, int detailsWidth, int detailsHeight) {
-        listX = x;
-        listY = y;
-        listWidth = width;
-        listHeight = height;
-        layoutList();
+        tree.setX(x);
+        tree.setY(y);
+        tree.setWidth(width);
+        tree.setHeight(Math.max(1, height));
         // The outline bottom lines up with the content bottom, like every other panel's content.
         int buttonHeight = teleportButton.getVisualHeight();
         details.setX(detailsX);
@@ -114,28 +90,6 @@ final class RemoteWaypointPanel {
         teleportButton.setX(detailsX);
         teleportButton.setY(detailsY + detailsHeight - buttonHeight);
         teleportButton.setVisualWidth(detailsWidth);
-    }
-
-    private void layoutList() {
-        footer.setMaxWidth(Math.max(1, listWidth));
-        var split = splitListArea(listHeight, footer.getHeight(), footerHasServer);
-        footerVisible = split.footerVisible();
-        tree.setX(listX);
-        tree.setY(listY);
-        tree.setWidth(listWidth);
-        tree.setHeight(split.treeHeight());
-        footer.setPosition(listX, listY + listHeight - footer.getHeight());
-    }
-
-    private void updateFooter() {
-        var view = serverFilter == null ? null : displayed.get(serverFilter);
-        footerHasServer = view != null;
-        if (view != null) {
-            footer.setText(Component.translatable("waypoint.remote.gui.server_status", view.displayName(),
-                    Component.translatable(ServerListWidget.stateTranslationKey(view.state()))
-                            .withStyle(style -> style.withColor(RemoteRefs.stateColor(view.state()).value()))));
-        }
-        layoutList();
     }
 
     private void select(@Nullable RemoteWaypointKey key) {
@@ -191,7 +145,6 @@ final class RemoteWaypointPanel {
         tree.setEmptyReason(RemoteBrowserModel.emptyReason(displayedState, hasServers(),
                 serverFilter == null ? null : displayed.get(serverFilter), filter, dimensionFilter));
         details.setRemoteSelection(selected, selected == null ? null : displayed.get(selected.serverId()));
-        updateFooter();
         updateTeleportAction();
     }
 
@@ -257,12 +210,6 @@ final class RemoteWaypointPanel {
         //$ render_method_swap
         extractRenderState
                 (context, mouseX, mouseY, deltaTicks);
-        if (footerVisible) {
-            footer.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
-        }
         tree.scheduleHoveredTooltip(mouseX, mouseY);
     }
 

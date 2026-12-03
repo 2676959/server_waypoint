@@ -11,8 +11,12 @@ import _959.server_waypoint.common.client.gui.render.WidgetThemeManager;
 import _959.server_waypoint.common.client.gui.render.WidgetThemeVariable;
 import _959.server_waypoint.common.client.gui.screens.WaypointManagerScreen.ManagerLayoutGeometry;
 import _959.server_waypoint.common.client.gui.widgets.ScalableText;
+import _959.server_waypoint.common.client.gui.widgets.ServerListWidget;
 import _959.server_waypoint.common.client.gui.widgets.ShiftableClickableWidget;
 import _959.server_waypoint.common.client.local.LocalWaypointProfiles.Profile;
+import _959.server_waypoint.crossserver.RemoteCatalogState;
+import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
+import _959.server_waypoint.text.feedback.RemoteRefs;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.narration.NarratedElementType;
@@ -72,15 +76,13 @@ final class WaypointManagerFooter {
         return this.profileMenu;
     }
 
-    void refresh(ManagerLayoutGeometry geometry, boolean integrated, @Nullable String place) {
+    void refresh(ManagerLayoutGeometry geometry, boolean integrated, @Nullable String place,
+            @Nullable CatalogReceiver.View remoteServer) {
         int x = geometry.leftPanelX();
         int y = geometry.footerY();
         int width = geometry.completeWidth();
         Integer serverProtocol = this.client.incompatibleServerProtocol();
         Status state = status(WaypointClientMod.getNetworkState(), integrated, serverProtocol);
-        Component label = state.label();
-        this.status.update(label, statusTooltip(state, serverProtocol, place, this.client.collections()), state.marker());
-
         var profiles = this.client.localProfiles();
         boolean choose = profiles.needsFingerprintChoice();
         boolean ready = this.client.collections().ready(ClientWaypointSource.LOCAL);
@@ -112,6 +114,25 @@ final class WaypointManagerFooter {
         this.profileMenu.setTooltip(this.error == null ? rows.label()
                 : rows.label().copy().append("\n").append(this.error.message()));
         int statusWidth = Math.max(1, this.profileMenu.getX() - x - ITEM_GAP);
+        Component label = state.label();
+        Component tooltip = statusTooltip(state, serverProtocol, place, this.client.collections());
+        WidgetThemeVariable marker = state.marker();
+        if (remoteServer != null) {
+            RemoteCatalogState remoteState = remoteServer.state();
+            Component remoteLabel = Component.translatable("waypoint.remote.gui.server_status",
+                    coloredStatus(Component.literal(remoteServer.displayName()), TEXT_MUTED),
+                    Component.translatable(ServerListWidget.stateTranslationKey(remoteState))
+                            .withStyle(style -> style.withColor(RemoteRefs.stateColor(remoteState).value())));
+            Component combined = label.copy().append("  |  ").append(remoteLabel);
+            if (this.font.width(combined) <= statusWidth - STATUS_TEXT_X - INSET) {
+                label = combined;
+            } else {
+                label = remoteLabel;
+                marker = remoteState == RemoteCatalogState.AVAILABLE ? SUCCESS : ServerListWidget.stateColor(remoteState);
+            }
+            tooltip = Component.empty().append(remoteLabel).append("\n").append(tooltip);
+        }
+        this.status.update(label, tooltip, marker);
         this.status.setWidth(Math.min(statusWidth, STATUS_TEXT_X + this.font.width(label) + INSET));
         this.status.setPosition(x, y);
     }

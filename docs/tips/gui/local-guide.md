@@ -709,12 +709,13 @@ one gap above it (`detailsHeight`, `detailsFooterX`, `detailsFooterY`) and other
 bottom, as the remote details always do. Remote view hides Add and Copy.
 
 `WaypointManagerFooter` spans the outside edges of the panel group and sits two scaled pixels
-below it. The 12-pixel bar uses the same layout bounds in the message-only state. Its status
-follows the connected world even in Remote view. The remote catalog shows its own status below
-the tree. The left status control pairs a themed marker with a one-line label. Hover or keyboard
-focus shows the connected place and collection states. The tooltip colors the connection label
+below it. The 12-pixel bar uses the same layout bounds in the message-only state. The left
+status control pairs a themed marker with a one-line label. In Remote view it adds the selected
+server's display name and catalog status after the connected-world status. On narrow screens
+the remote label takes priority. Hover or keyboard focus shows the full remote and connection
+statuses, the connected place and the collection states. The tooltip colors the connection label
 to match its marker and uses the theme's success, warning, danger, and muted colors for ready,
-loading, denied, and unavailable collections.
+loading, denied, and unavailable collections. Remote status text uses `RemoteRefs.stateColor`.
 A rejected handshake with a usable protocol number identifies the older side and shows both
 protocol numbers with the next action. The diagnostic is scoped to the current connection.
 
@@ -1162,10 +1163,10 @@ selected. The teleport button sends immediately without a
 confirmation dialog, after rechecking session, catalog revision, exact identity, and waypoint data.
 The bottom of its outline lines up with the details content bottom, 4 pixels below the details
 viewport. Its tooltip shows `teleport_hint` while disabled, the chat-feedback note while enabled,
-and the failure message after a failed attempt until the selection changes. Below the remote tree,
-a `ScalableText` footer shows the selected server's display name in `TEXT_MUTED` and its state in
-`RemoteRefs.stateColor`; `RemoteWaypointPanel.splitListArea` gives the tree the rest of the
-list area and hides the footer when no server is selected or the tree would drop below one row.
+and the failure message after a failed attempt until the selection changes. The remote tree
+uses the full list area under the search field. The manager passes the selected catalog view
+to its status bar after refreshing the remote selectors. Returning to the current-world view
+restores the connection-only label.
 Both lists use 20-pixel rows and `WaypointRowRenderer.background(...)` / `initials(...)` for waypoint
 color washes, hover/selection outlines and initials badges. The initials method always draws text
 without a shadow, matching in-world badges, including when reused by the form preview, details and
