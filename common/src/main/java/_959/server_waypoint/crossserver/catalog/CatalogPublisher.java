@@ -46,20 +46,15 @@ public final class CatalogPublisher {
         byte[] encoded;
         try {
             var captured = source.capture();
-            // Normalize source revisions; only content determines publication/list revisions.
-            Map<String, Map<String, RemoteListSnapshot>> normalized = new HashMap<>();
-            captured.forEach((dimension, lists) -> {
-                Map<String, RemoteListSnapshot> values = new HashMap<>();
-                lists.forEach((name, list) -> values.put(name, new RemoteListSnapshot(list.displayName(), new RemoteRevision(0), list.waypoints())));
-                normalized.put(dimension, values);
-            });
-            boolean changed = current == null || !sameContent(current.dimensions(), normalized);
+            // sameContent ignores source revisions. Only exported content advances our sequence.
+            boolean changed = current == null || !sameContent(current.dimensions(), captured);
+            if (!changed && !force && sent == current) return;
             if (changed) {
                 long next = revisions.next();
                 if (next <= 0 || current != null && next <= current.catalogRevision().value()) throw new IOException("Revision did not advance");
                 RemoteRevision revision = new RemoteRevision(next);
                 Map<String, Map<String, RemoteListSnapshot>> revised = new HashMap<>();
-                normalized.forEach((dimension, lists) -> {
+                captured.forEach((dimension, lists) -> {
                     Map<String, RemoteListSnapshot> values = new HashMap<>();
                     lists.forEach((name, list) -> {
                         RemoteListSnapshot old = current == null ? null : current.dimensions().getOrDefault(dimension, Map.of()).get(name);
@@ -78,7 +73,6 @@ public final class CatalogPublisher {
             }
             unavailable = true; sentOn = channel; fullRequested.set(true); return;
         }
-        if (!force && sent == current) return;
         UUID request = UUID.randomUUID();
         boolean deltaSent = false;
         if (!force && sent != null) {

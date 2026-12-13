@@ -3,8 +3,11 @@ package _959.server_waypoint.common.client.local;
 import _959.server_waypoint.common.client.*;
 import _959.server_waypoint.core.WaypointFilesManagerCore;
 import _959.server_waypoint.core.waypoint.*;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -407,6 +410,26 @@ class LocalWaypointProfilesTest {
         profiles.onBackendIdentity(1);
         assertNotNull(collections.files(ClientWaypointSource.LOCAL).getWaypointFileManager("minecraft:overworld")
                 .getWaypointListByName("Homes").getWaypointByName("Outgoing"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "teleportCommand"})
+    void invalidProfileRecordsReportStorageErrorsWithoutOverwritingTheIndex(String field) throws Exception {
+        var collections = collections();
+        var profiles = new LocalWaypointProfiles(root, collections);
+        profiles.joinMultiplayer(account, "proxy");
+        Path index = profiles.directory().resolve("index.json");
+        profiles.leave();
+        var json = JsonParser.parseString(Files.readString(index)).getAsJsonObject();
+        var profile = json.getAsJsonArray("profiles").get(0).getAsJsonObject();
+        if (field.equals("name")) profile.addProperty(field, " ");
+        else profile.remove(field);
+        String damaged = json.toString();
+        Files.writeString(index, damaged);
+
+        assertThrows(IOException.class, () -> profiles.joinMultiplayer(account, "proxy"));
+        assertFalse(collections.ready(ClientWaypointSource.LOCAL));
+        assertEquals(damaged, Files.readString(index));
     }
 
     @Test

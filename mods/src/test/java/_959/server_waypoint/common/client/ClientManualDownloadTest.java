@@ -26,6 +26,7 @@ import _959.server_waypoint.core.network.message.WaypointEditRequestMessage;
 import _959.server_waypoint.core.network.message.WaypointEditResultMessage;
 import _959.server_waypoint.core.network.message.WaypointModificationMessage;
 import _959.server_waypoint.core.network.message.WaypointListUpdateMessage;
+import _959.server_waypoint.common.client.render.OptimizedWaypointRenderer;
 import _959.server_waypoint.core.waypoint.WaypointList;
 import _959.server_waypoint.core.waypoint.WaypointModificationType;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
@@ -42,6 +43,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import sun.misc.Unsafe;
 
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -267,6 +269,62 @@ class ClientManualDownloadTest {
         org.junit.jupiter.api.Assertions.assertTrue(shared.isRendered());
         assertEquals(localId, local.renderId);
         assertEquals(ClientWaypointSyncEvent.Type.WORLD_REPLACED, xaero.lastEvent.type());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "{"})
+    void invalidClientConfigRecoversDefaultsAndKeepsOriginalForDiagnosis(String invalid) throws Exception {
+        Path path = directory.resolve("server_waypoint/client-config.json");
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, invalid);
+        client.loadConfig();
+        assertEquals(ClientConfig.DEFAULT_VIEW_DISTANCE, WaypointClientMod.getClientConfig().getViewDistance());
+        client.saveConfig();
+        try (var files = Files.list(path.getParent())) {
+            var backups = files.filter(file -> file.getFileName().toString().startsWith("client-config.json.invalid")).toList();
+            assertEquals(1, backups.size());
+            assertEquals(invalid, Files.readString(backups.get(0)));
+        }
+        assertTrue(Files.readString(path).contains("viewDistance"));
+    }
+
+    @Test
+    void rendererReusesReleasedHandlesAcrossSingleAndBulkRemovals() throws Exception {
+        prepareWorld();
+        OptimizedWaypointRenderer.init();
+        OptimizedWaypointRenderer.clearScene();
+        var marker = waypoint("Repeated", 0);
+        for (int batch = 0; batch < 21; batch++) {
+            for (int i = 0; i < 1000; i++) {
+                OptimizedWaypointRenderer.add(marker);
+                assertTrue(marker.isRendered());
+                if (i % 2 == 0) OptimizedWaypointRenderer.remove(marker);
+                else OptimizedWaypointRenderer.removeList(List.of(marker));
+            }
+            drainRenderer(OptimizedWaypointRenderer.class);
+        }
+        OptimizedWaypointRenderer.add(marker);
+        drainRenderer(OptimizedWaypointRenderer.class);
+        assertTrue(marker.isRendered());
+    }
+
+    @Test
+    void pendingRemovalFromPreviousSceneCannotReleaseANewMarkerId() throws Exception {
+        prepareWorld();
+        OptimizedWaypointRenderer.init();
+        OptimizedWaypointRenderer.clearScene();
+        var old = waypoint("Old", 0);
+        OptimizedWaypointRenderer.add(old);
+        OptimizedWaypointRenderer.remove(old);
+        OptimizedWaypointRenderer.clearScene();
+        var first = waypoint("First", 1);
+        OptimizedWaypointRenderer.add(first);
+        drainRenderer(OptimizedWaypointRenderer.class);
+        var second = waypoint("Second", 2);
+        OptimizedWaypointRenderer.add(second);
+        drainRenderer(OptimizedWaypointRenderer.class);
+        assertTrue(first.isRendered() && second.isRendered());
+        org.junit.jupiter.api.Assertions.assertNotEquals(first.renderId, second.renderId);
     }
 
     @Test

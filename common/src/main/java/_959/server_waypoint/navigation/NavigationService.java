@@ -900,6 +900,9 @@ public final class NavigationService<P> {
             @Nullable NavigationSession currentSession,
             NavigationSession proposedSession
     ) {
+        if (!NavigationSessionCodec.canPersist(proposedSession.target())) {
+            return NavigationResult.failure(NavigationResult.Code.TARGET_UNAVAILABLE).withSession(currentSession);
+        }
         NavigationResult result = Objects.requireNonNull(
                 this.platform.preflight(player, currentSession, proposedSession),
                 "NavigationPlatform.preflight returned null"

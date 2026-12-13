@@ -14,7 +14,10 @@ import _959.server_waypoint.common.server.WaypointServerMod;
 import _959.server_waypoint.core.network.codec.ChunkedMessageManager;
 import _959.server_waypoint.core.network.data.DimensionWaypointData;
 import _959.server_waypoint.core.network.data.WaypointData;
+import _959.server_waypoint.core.network.message.WaypointCollectionStateMessage;
+import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointPos;
 import _959.server_waypoint.mixin.xaeros_minimap.MinimapWorldStateUpdaterMixin;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -22,6 +25,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import sun.misc.Unsafe;
 
@@ -31,14 +36,17 @@ import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientHandshakeMapSyncTest {
     private static final String DIMENSION = "minecraft:overworld";
+    private static final String HOMES_DIMENSION = "minecraft:the_nether";
     private final Map<Field, Object> previousValues = new LinkedHashMap<>();
     @TempDir Path directory;
     private WaypointClientMod client;
@@ -106,6 +114,78 @@ class ClientHandshakeMapSyncTest {
         for (var entry : previousValues.entrySet()) {
             entry.getKey().set(null, entry.getValue());
         }
+    }
+
+    @Test
+    void singleplayerPrivateRevisionsBelongToTheSaveEvenWithEqualWorldNamesAndServerIds() throws Exception {
+        UUID account = UUID.randomUUID();
+        Path first = directory.resolve("saves/one");
+        Path second = directory.resolve("saves/two");
+        var collections = client.collections();
+        client.beginSingleplayerConnection(account, first, "World");
+        collections.bindServer(directory, 42);
+        applyPrivateHomes("Village");
+        client.onLeaveServer();
+
+        client.beginSingleplayerConnection(account, second, "World");
+        collections.bindServer(directory, 42);
+        assertTrue(collections.updateRequest(ClientWaypointSource.PRIVATE).dimensionSyncIds().isEmpty());
+        applyPrivateHomes("Monument");
+        client.onLeaveServer();
+
+        client.beginSingleplayerConnection(account, first.resolve("."), "Renamed world");
+        collections.bindServer(directory, 42);
+        assertFalse(collections.ready(ClientWaypointSource.PRIVATE));
+        applyUnchangedPrivateSnapshot();
+        assertEquals(List.of("Village"), privateHomes().simpleWaypoints().stream().map(SimpleWaypoint::name).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"disconnect", "transfer", "protocol rejection"})
+    void privateVisibilityAndExpansionSurviveChangingServersWithoutAnotherUpdate(String transition) throws Exception {
+        var account = UUID.randomUUID();
+        var collections = client.collections();
+        collections.beginConnection(account, "example:25565");
+        collections.bindServer(directory, 42);
+        applyPrivateHomes("Village");
+        privateHomes().setShow(false);
+        privateHomes().setExpand(false);
+
+        switch (transition) {
+            case "disconnect" -> {
+                client.onLeaveServer();
+                collections.beginConnection(account, "example:25565");
+            }
+            case "transfer" -> collections.bindServer(directory, 43);
+            case "protocol rejection" -> collections.serverUnavailable();
+        }
+        collections.bindServer(directory, 42);
+        applyUnchangedPrivateSnapshot();
+        assertFalse(privateHomes().isShow());
+        assertFalse(privateHomes().isExpand());
+    }
+
+    private void applyPrivateHomes(String name) throws Exception {
+        var homes = new WaypointList("Homes", 7, List.of(new SimpleWaypoint(name, "H",
+                new WaypointPos(1, 64, 1), 0, 0, true)));
+        var collections = client.collections();
+        long generation = collections.generation();
+        assertTrue(collections.apply(new WaypointCollectionStateMessage(WaypointScope.PRIVATE, true), generation));
+        assertTrue(collections.apply(WaypointData.world(WaypointScope.PRIVATE,
+                List.of(new DimensionWaypointData(HOMES_DIMENSION, List.of(homes)))), generation));
+    }
+
+    private void applyUnchangedPrivateSnapshot() throws Exception {
+        var collections = client.collections();
+        long generation = collections.generation();
+        assertTrue(collections.apply(new WaypointCollectionStateMessage(WaypointScope.PRIVATE, true), generation));
+        assertTrue(collections.apply(WaypointData.updates(WaypointScope.PRIVATE, List.of()), generation));
+        assertTrue(collections.ready(ClientWaypointSource.PRIVATE));
+    }
+
+    private WaypointList privateHomes() {
+        return client.collections().files(ClientWaypointSource.PRIVATE).getWaypointFileManager(HOMES_DIMENSION)
+                .getWaypointListByName("Homes");
     }
 
     @Test

@@ -97,6 +97,45 @@ class CatalogDistributionTest {
         index.receive(id, owner, received(new ApplicationMessage.CatalogSnapshot(id, snapshot.catalogRevision(), UUID.randomUUID(), 0,
                 bytes.length, new ApplicationMessage.Bytes(bytes)), request, snapshot));
     }
+    private static void publishTwoDeltas(CatalogIndex index, Object owner) throws Exception {
+        for (var id : List.of(A, B)) {
+            index.connected(id, owner, TransportMode.PLAINTEXT, ProtocolLimits.DEFAULT);
+            full(index, id, owner, 1, "first");
+            var delta = new ApplicationMessage.CatalogDelta(id, new RemoteRevision(1), new RemoteRevision(2),
+                    Map.of("world", Map.of("shared-name", new RemoteListSnapshot("second", new RemoteRevision(2), Map.of()))),
+                    Map.of(), Set.of());
+            index.receive(id, owner, received(delta, UUID.randomUUID(), null));
+        }
+    }
+
+    @Test
+    void updatesFromTwoSourcesRetainBothDeltasUntilTheirOwnReplacement() throws Exception {
+        CatalogIndex index = new CatalogIndex(CatalogCacheLimits.DEFAULT);
+        Object owner = new Object();
+        publishTwoDeltas(index, owner);
+        assertNotNull(index.publication(A).delta());
+        assertNotNull(index.publication(B).delta());
+        full(index, B, owner, 3, "third");
+        assertNull(index.publication(B).delta());
+        assertNotNull(index.publication(A).delta());
+    }
+
+    @Test
+    void admittingAnotherSourceEvictsOnlyTheDeltaNeededToFit() throws Exception {
+        var probe = new CatalogIndex(CatalogCacheLimits.DEFAULT);
+        Object owner = new Object();
+        publishTwoDeltas(probe, owner);
+        int budget = Math.toIntExact(probe.retainedBytes());
+        var index = new CatalogIndex(new CatalogCacheLimits(3, budget, budget, 10_000));
+        publishTwoDeltas(index, owner);
+        assertEquals(budget, index.retainedBytes());
+        index.connected(new RemoteServerId("c"), owner, TransportMode.PLAINTEXT, ProtocolLimits.DEFAULT);
+        assertTrue(index.retainedBytes() <= budget);
+        assertNotEquals(index.publication(A).delta() == null, index.publication(B).delta() == null);
+        assertEquals("second", label(index.views().get(A)));
+        assertEquals("second", label(index.views().get(B)));
+    }
+
     @Test void cacheBudgetsExpiryAndHighWaterMarksAreAtomic() throws Exception {
         AtomicLong clock = new AtomicLong(); Object a = new Object(), b = new Object();
         int bytes = CODEC.encodeCatalog(new RemoteCatalogSnapshot(A, new RemoteRevision(1), data("x"), Instant.EPOCH)).length;

@@ -66,7 +66,10 @@ public final class OptimizedWaypointRenderer {
     private static boolean IS_HOVERED = false;
     private static int HOVERED_ID = -1;
 
-    // ID Generator (Managed synchronously on Logic Thread)
+    // Logic thread allocates IDs. Only the render thread returns them after draining removals.
+    private static final int[] releasedIds = new int[MAX_RENDER_ID];
+    private static int releasedCount;
+    private static long sceneGeneration;
     private static int nextRenderId = 0;
     private static int[] idMap;
     private static final Set<SimpleWaypoint> trackedWaypointRefs = ConcurrentHashMap.newKeySet();
@@ -124,6 +127,7 @@ public final class OptimizedWaypointRenderer {
         enum Type {ADD, REMOVE, UPDATE, CLEAR_ALL, BULK_ADD, BULK_REMOVE}
 
         Type type;
+        long generation;
         int renderId;
         double x, y, z;
         int bgColor;
@@ -220,7 +224,9 @@ public final class OptimizedWaypointRenderer {
         WAYPOINT_VERTICAL_OFFSET = MathHelper.clamp(offset / 200F, -0.5F, 0.5F);
     }
 
-    public static void clearScene() {
+    public static synchronized void clearScene() {
+        sceneGeneration++;
+        releasedCount = 0;
         nextRenderId = 0;
         clearTrackedWaypointRenderIds();
 
@@ -349,7 +355,7 @@ public final class OptimizedWaypointRenderer {
     /**
      * Removes the waypoint and resets its ID to -1.
      */
-    public static void remove(SimpleWaypoint wp) {
+    public static synchronized void remove(SimpleWaypoint wp) {
         if (wp.renderId == -1) return; // Not in renderer
 
         int renderId = wp.renderId;
@@ -360,7 +366,7 @@ public final class OptimizedWaypointRenderer {
     /**
      * Efficiently removes a whole list of waypoints.
      */
-    public static void removeList(List<SimpleWaypoint> list) {
+    public static synchronized void removeList(List<SimpleWaypoint> list) {
         int[] idsToRemove = new int[list.size()];
         int idsCount = 0;
         for (SimpleWaypoint wp : list) {
@@ -876,16 +882,17 @@ public final class OptimizedWaypointRenderer {
     // =========================================================
 
     private static void offerCommand(WaypointRendererCommand cmd) {
+        cmd.generation = sceneGeneration;
         queue.offer(cmd);
     }
 
     private static void processCommand(WaypointRendererCommand cmd) {
         switch (cmd.type) {
             case ADD:
-                addInternal(cmd.waypoint, cmd.renderId, cmd.x, cmd.y, cmd.z, cmd.bgColor, cmd.fgColor, cmd.name, cmd.initials, cmd.nameWidth, cmd.initialsWidth, cmd.nameBgWidth, cmd.initialsBgWidth, cmd.local, cmd.icon);
+                addInternal(cmd.generation, cmd.waypoint, cmd.renderId, cmd.x, cmd.y, cmd.z, cmd.bgColor, cmd.fgColor, cmd.name, cmd.initials, cmd.nameWidth, cmd.initialsWidth, cmd.nameBgWidth, cmd.initialsBgWidth, cmd.local, cmd.icon);
                 break;
             case REMOVE:
-                removeInternal(cmd.renderId);
+                removeInternal(cmd.renderId, cmd.generation);
                 HOVERED_ID = -1;
                 IS_HOVERED = false;
                 break;
@@ -914,14 +921,14 @@ public final class OptimizedWaypointRenderer {
                 if (cmd.bulkWaypoints != null) {
                     for (int i = 0; i < cmd.bulkSize; i++) {
                         SimpleWaypoint wp = cmd.bulkWaypoints[i];
-                        addInternal(wp, cmd.bulkIds[i], getWaypointX(wp), getWaypointY(wp), getWaypointZ(wp), wp.rgb(), cmd.bulkFgColor[i], parseFormattedText(wp.displayName()), wp.initials(), cmd.bulkNameWidth[i], cmd.bulkInitialsWidth[i], cmd.bulkNameBgWidth[i], cmd.bulkInitialsBgWidth[i], cmd.bulkLocal[i], cmd.bulkIcons[i]);
+                        addInternal(cmd.generation, wp, cmd.bulkIds[i], getWaypointX(wp), getWaypointY(wp), getWaypointZ(wp), wp.rgb(), cmd.bulkFgColor[i], parseFormattedText(wp.displayName()), wp.initials(), cmd.bulkNameWidth[i], cmd.bulkInitialsWidth[i], cmd.bulkNameBgWidth[i], cmd.bulkInitialsBgWidth[i], cmd.bulkLocal[i], cmd.bulkIcons[i]);
                     }
                 }
                 break;
             case BULK_REMOVE:
                 if (cmd.bulkIds != null) {
                     for (int id : cmd.bulkIds) {
-                        removeInternal(id);
+                        removeInternal(id, cmd.generation);
                     }
                 }
                 HOVERED_ID = -1;
@@ -930,7 +937,7 @@ public final class OptimizedWaypointRenderer {
         }
     }
 
-    private static void addInternal(SimpleWaypoint waypoint, int id, double x, double y, double z, int bg_color, int fg_color, Component name, String initial, float nameWidth, float initialsWidth, float nameBgWidth, float initialsBgWidth, boolean isLocal, WaypointIconRenderer.ResolvedIcon icon) {
+    private static void addInternal(long generation, SimpleWaypoint waypoint, int id, double x, double y, double z, int bg_color, int fg_color, Component name, String initial, float nameWidth, float initialsWidth, float nameBgWidth, float initialsBgWidth, boolean isLocal, WaypointIconRenderer.ResolvedIcon icon) {
         if (waypoint != null && waypoint.renderId != id) return;
         if (id < 0 || id >= MAX_RENDER_ID) {
             releaseRenderId(waypoint, id);
@@ -944,7 +951,7 @@ public final class OptimizedWaypointRenderer {
             return;
         }
         if (count >= MAX_WAYPOINTS) {
-            releaseRenderId(waypoint, id);
+            rejectAddition(generation, waypoint, id);
             return;
         }
 
@@ -968,7 +975,23 @@ public final class OptimizedWaypointRenderer {
         count++;
     }
 
-    private static void removeInternal(int id) {
+    private static synchronized void rejectAddition(long generation, SimpleWaypoint waypoint, int id) {
+        // A queued remove owns the slot if the logic thread already detached the marker.
+        if (generation == sceneGeneration && waypoint.renderId == id) {
+            releaseRenderId(waypoint, id);
+            releasedIds[releasedCount++] = id;
+        }
+    }
+
+    private static void removeInternal(int id, long generation) {
+        removeFromScene(id);
+        // Even an ADD cancelled before rendering has a matching REMOVE.
+        synchronized (OptimizedWaypointRenderer.class) {
+            if (generation == sceneGeneration) releasedIds[releasedCount++] = id;
+        }
+    }
+
+    private static void removeFromScene(int id) {
         int indexToRemove = idMap[id];
         if (indexToRemove == -1) return;
 
@@ -1019,12 +1042,12 @@ public final class OptimizedWaypointRenderer {
         IS_HOVERED = false;
     }
 
-    private static boolean assignRenderId(SimpleWaypoint waypoint) {
-        if (nextRenderId >= MAX_RENDER_ID) {
+    private static synchronized boolean assignRenderId(SimpleWaypoint waypoint) {
+        if (releasedCount == 0 && nextRenderId >= MAX_RENDER_ID) {
             LOGGER.error("Max Entity ID limit reached! Call clearScene() to reset.");
             return false;
         }
-        waypoint.renderId = nextRenderId++;
+        waypoint.renderId = releasedCount == 0 ? nextRenderId++ : releasedIds[--releasedCount];
         trackWaypointRef(waypoint);
         return true;
     }

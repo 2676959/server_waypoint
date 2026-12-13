@@ -96,18 +96,18 @@ public class TranslationFilesTest {
     }
 
     @Test
-    void everyWpKeyIsInAllSixLocales() {
+    void everyEnglishKeyIsInAllSixLocales() {
         Map<String, String> english = load("en_us");
         List<String> problems = new ArrayList<>();
         for (String locale : LOCALES) {
             Set<String> keys = load(locale).keySet();
             for (String key : english.keySet()) {
-                if (key.startsWith("wp.") && !keys.contains(key)) {
+                if (!keys.contains(key)) {
                     problems.add(locale + ": " + key);
                 }
             }
         }
-        assertTrue(problems.isEmpty(), "wp. keys missing from a locale:\n" + String.join("\n", problems));
+        assertTrue(problems.isEmpty(), "Keys missing from a locale:\n" + String.join("\n", problems));
     }
 
     private static Set<String> placeholders(String value) {

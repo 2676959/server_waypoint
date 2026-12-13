@@ -6,7 +6,6 @@ import _959.server_waypoint.common.client.ClientWaypointSource;
 import _959.server_waypoint.core.WaypointFilesManagerCore;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonParseException;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -511,7 +510,8 @@ public final class LocalWaypointProfiles implements AutoCloseable {
             }
             return index.withProfiles(index.fallback(), List.copyOf(index.profiles()), Map.copyOf(index.bindings()))
                     .withFingerprints(List.copyOf(index.learned()));
-        } catch (JsonParseException | IllegalArgumentException | NullPointerException exception) {
+        } catch (RuntimeException exception) {
+            // Gson wraps failures from record constructors in a plain RuntimeException.
             throw new IOException("Cannot read Local profile index: " + path, exception);
         }
     }

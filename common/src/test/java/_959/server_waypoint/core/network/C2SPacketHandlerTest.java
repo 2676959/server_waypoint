@@ -1,10 +1,12 @@
 package _959.server_waypoint.core.network;
 
+import _959.server_waypoint.core.collection.WaypointCollectionKey;
 import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.core.logging.PlayerActionLog;
 import _959.server_waypoint.command.permission.PermissionKeys;
 import _959.server_waypoint.command.permission.PermissionManager;
 import _959.server_waypoint.config.Config;
+import _959.server_waypoint.core.WaypointFileManager;
 import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.core.edit.EditTarget;
 import _959.server_waypoint.core.edit.EditResultStatus;
@@ -31,8 +33,11 @@ import _959.server_waypoint.core.network.upload.UploadTarget;
 import _959.server_waypoint.core.network.upload.UploadStatus;
 import _959.server_waypoint.navigation.NavigationPlatform;
 import _959.server_waypoint.navigation.NavigationService;
+import _959.server_waypoint.navigation.NavigationSession;
+import _959.server_waypoint.navigation.NavigationSessionCodec;
 import _959.server_waypoint.navigation.NavigationSnapshot;
 import _959.server_waypoint.navigation.NavigationTarget;
+import _959.server_waypoint.navigation.TextDisplayTransformation;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointModificationType;
 import _959.server_waypoint.core.waypoint.WaypointPos;
@@ -45,6 +50,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -52,6 +58,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -152,6 +159,49 @@ class C2SPacketHandlerTest {
             var hover = ChatAssert.find(line, "Gate").style().hoverEvent();
             assertEquals(NamedTextColor.RED, ChatAssert.colorOf((Component) hover.value(), "Deep Mines"));
         }
+    }
+
+    @Test
+    void sharedGuiEditRefreshesNavigationAndBroadcastsBeforeTheNextListCallback() {
+        List<Integer> revisions = new ArrayList<>();
+        String dimension = "minecraft:overworld";
+        TestSender sender = new TestSender() {
+            @Override
+            public void broadcastChunkedMessage(Iterable<? extends String> recipients, ChunkedMessage message) {
+                revisions.add(((WaypointModificationMessage) message).syncId());
+            }
+        };
+        var waypoint = new SimpleWaypoint("waypoint", "W", new WaypointPos(0, 64, 0), 0, 0, true);
+        var list = new WaypointList("list", 1, List.of(waypoint));
+        var target = new NavigationTarget(WaypointCollectionKey.shared(), dimension, list, waypoint);
+        UUID alice = sender.playerActor("Alice").playerId();
+        var session = new NavigationSession(alice, target, Set.of(), TextDisplayTransformation.defaultValue(),
+                NavigationSession.DEFAULT_WORLD_MARKER_SIZE, NavigationSession.DEFAULT_WORLD_MARKER_DISTANCE);
+        var navigation = navigationService(Map.of("Alice", session));
+        WaypointServerCore server = new WaypointServerCore(tempDir) {
+            @Override
+            public void saveWaypointFile(WaypointFileManager manager) throws IOException {
+                super.saveWaypointFile(manager);
+                // Queue revision 3 while the GUI edit still owns revision 2's callback turn.
+                addWaypoint(dimension, "list", new SimpleWaypoint("next", "N",
+                        new WaypointPos(1, 64, 1), 0, 0, true), added -> {
+                    revisions.add(added.syncNum());
+                    assertEquals("renamed", navigation.findSession(alice).orElseThrow().target().waypointName());
+                });
+            }
+        };
+        server.putWaypointList(dimension, list);
+        assertTrue(navigation.restorePersistedSession("Alice", key -> server).successful());
+        var handler = new C2SPacketHandler<>(sender, server, new TestPermissionManager(true),
+                navigation, uploadCoordinator(server));
+        var patch = new WaypointPatch(PatchField.set("renamed"), PatchField.unchanged(), PatchField.unchanged(),
+                PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
+                PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged());
+        handler.onWaypointEditRequest("Alice", new WaypointEditRequestMessage(WaypointScope.SHARED,
+                17L, dimension, "list", "waypoint", 1, patch));
+
+        assertEquals(EditResultStatus.SUCCESS, sender.lastResult().status());
+        assertEquals(List.of(2, 3), revisions);
     }
 
     @Test
@@ -734,6 +784,10 @@ class C2SPacketHandlerTest {
     }
 
     private static NavigationService<String> navigationService() {
+        return navigationService(Map.of());
+    }
+
+    private static NavigationService<String> navigationService(Map<String, NavigationSession> saved) {
         return new NavigationService<>(new NavigationPlatform<>() {
             @Override
             public UUID playerUuid(String player) {
@@ -742,6 +796,12 @@ class C2SPacketHandlerTest {
 
             @Override
             public void executePlayer(UUID playerUuid, Consumer<String> action) {
+                saved.keySet().stream().filter(player -> playerUuid(player).equals(playerUuid)).findFirst().ifPresent(action);
+            }
+
+            @Override
+            public Optional<String> loadPersistedSession(String player) {
+                return Optional.ofNullable(saved.get(player)).map(NavigationSessionCodec::encode);
             }
 
             @Override

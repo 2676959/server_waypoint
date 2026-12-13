@@ -8,9 +8,11 @@ import _959.server_waypoint.core.waypoint.WaypointList;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -150,7 +152,7 @@ public final class PrivateWaypointStore implements AutoCloseable {
                 // Queued operations are borrowers too. Keep their manager attached until all
                 // have saved, and retain dirty data if any persistence attempt failed.
                 return owner.borrowers == 0 && owner.evictRequested
-                        && (owner.files == null || !owner.files.dirty) ? null : owner;
+                        && (owner.files == null || owner.files.dirtyDimensions.isEmpty()) ? null : owner;
             });
         } finally {
             owner.gate.unlock();
@@ -173,11 +175,13 @@ public final class PrivateWaypointStore implements AutoCloseable {
     private void flush(Owner owner) throws IOException {
         owner.gate.lock();
         try {
-            if (owner.files == null || !owner.files.dirty) return;
-            for (WaypointFileManager file : owner.files.getFileManagerMap().values()) {
-                owner.files.saveWaypointFile(file);
+            if (owner.files == null || owner.files.dirtyDimensions.isEmpty()) return;
+            var pending = owner.files.dirtyDimensions.iterator();
+            while (pending.hasNext()) {
+                WaypointFileManager file = owner.files.getWaypointFileManager(pending.next());
+                if (file != null) owner.files.saveWaypointFile(file);
+                pending.remove();
             }
-            owner.files.dirty = false;
         } finally {
             owner.gate.unlock();
         }
@@ -218,7 +222,7 @@ public final class PrivateWaypointStore implements AutoCloseable {
     private final class OwnerFiles extends WaypointFilesManagerCore {
         private final UUID ownerUuid;
         private final Owner owner;
-        private boolean dirty;
+        private final Set<String> dirtyDimensions = new LinkedHashSet<>();
 
         private OwnerFiles(UUID ownerUuid, Owner owner) {
             super(PrivateWaypointStore.this.root.resolve(ownerUuid.toString()));
@@ -240,21 +244,40 @@ public final class PrivateWaypointStore implements AutoCloseable {
         @Override
         protected <T> T mutateDimension(String dimension, Supplier<T> action) {
             this.requireOwnerGate();
-            try {
-                return super.mutateDimension(dimension, action);
-            } finally {
-                this.dirty = true;
-            }
+            return super.mutateDimension(dimension, () -> trackChanges(dimension, action));
         }
 
         @Override
         protected <T> T mutateDimension(String dimension, Supplier<T> action, Consumer<T> resultAction) {
             this.requireOwnerGate();
+            return super.mutateDimension(dimension, () -> trackChanges(dimension, action), resultAction);
+        }
+
+        private <T> T trackChanges(String dimension, Supplier<T> action) {
+            if (dirtyDimensions.contains(dimension)) return action.get();
+            WaypointFileManager file = getWaypointFileManager(dimension);
+            List<WaypointList> lists = file == null ? List.of() : file.getWaypointLists();
+            int[] revisions = new int[lists.size()];
+            for (int i = 0; i < lists.size(); i++) revisions[i] = lists.get(i).getSyncNum();
             try {
-                return super.mutateDimension(dimension, action, resultAction);
+                return action.get();
             } finally {
-                this.dirty = true;
+                WaypointFileManager current = getWaypointFileManager(dimension);
+                if (current != null && (current != file || changed(current, lists, revisions))) {
+                    dirtyDimensions.add(dimension);
+                }
             }
+        }
+
+        private boolean changed(WaypointFileManager file, List<WaypointList> lists, int[] revisions) {
+            Map<String, WaypointList> current = file.getWaypointListMap();
+            if (current.size() != lists.size()) return true;
+            for (int i = 0; i < lists.size(); i++) {
+                WaypointList list = lists.get(i);
+                // In-place edits advance the revision. A replacement can reuse the same revision.
+                if (list.getSyncNum() != revisions[i] || current.get(list.name()) != list) return true;
+            }
+            return false;
         }
 
         @Override

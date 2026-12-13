@@ -14,15 +14,18 @@ import java.util.UUID;
 /** Encodes the platform-neutral portion of a navigation session. */
 public final class NavigationSessionCodec {
     public static final int CURRENT_VERSION = 3;
-    private static final int MAX_ENCODED_LENGTH = 16_384;
+    // NBT strings use DataOutput.writeUTF. Reserve space for every method and transformation
+    // so changing display settings cannot make a previously accepted target unpersistable.
+    private static final int MAX_ENCODED_BYTES = 65_535;
+    private static final int MAX_IDENTITY_BYTES = MAX_ENCODED_BYTES - 1_024;
     private static final int MAX_DIMENSION_LENGTH = 1_024;
-    private static final int MAX_IDENTIFIER_LENGTH = 65_535;
     private static final Gson GSON = new Gson();
 
     private NavigationSessionCodec() {
     }
 
     public static String encode(NavigationSession session) {
+        if (!canPersist(session.target())) throw new IllegalArgumentException("Invalid navigation target identity");
         List<String> methodIds = session.enabledMethods().stream()
                 .map(NavigationMethod::id)
                 .toList();
@@ -38,11 +41,16 @@ public final class NavigationSessionCodec {
                 session.worldMarkerSize(),
                 session.worldMarkerDistance()
         );
-        return GSON.toJson(payload);
+        String encoded = GSON.toJson(payload);
+        if (modifiedUtfLength(encoded) > MAX_ENCODED_BYTES) {
+            throw new IllegalArgumentException("Navigation session exceeds the NBT string limit");
+        }
+        return encoded;
     }
 
     public static Optional<StoredNavigationSession> decode(String encoded) {
-        if (encoded == null || encoded.isBlank() || encoded.length() > MAX_ENCODED_LENGTH) {
+        if (encoded == null || encoded.isBlank() || encoded.length() > MAX_ENCODED_BYTES
+                || modifiedUtfLength(encoded) > MAX_ENCODED_BYTES) {
             return Optional.empty();
         }
         try {
@@ -50,9 +58,7 @@ public final class NavigationSessionCodec {
             if (payload == null
                     || payload.version() != CURRENT_VERSION
                     || payload.scope() == null
-                    || !validDimension(payload.dimension())
-                    || !validIdentifier(payload.list())
-                    || !validIdentifier(payload.waypoint())
+                    || !validIdentity(payload.dimension(), payload.list(), payload.waypoint())
                     || payload.methods() == null
                     || payload.transformation() == null) {
                 return Optional.empty();
@@ -84,14 +90,30 @@ public final class NavigationSessionCodec {
         }
     }
 
-    private static boolean validDimension(String value) {
-        return value != null
-                && !value.isBlank()
-                && value.length() <= MAX_DIMENSION_LENGTH;
+    static boolean canPersist(NavigationTarget target) {
+        return validIdentity(target.dimensionName(), target.listName(), target.waypointName());
     }
 
-    private static boolean validIdentifier(String value) {
-        return value != null && value.length() <= MAX_IDENTIFIER_LENGTH;
+    private static boolean validIdentity(String dimension, String list, String waypoint) {
+        if (dimension == null || dimension.isBlank() || dimension.length() > MAX_DIMENSION_LENGTH
+                || list == null || waypoint == null) return false;
+        long characters = (long) dimension.length() + list.length() + waypoint.length();
+        if (characters > MAX_IDENTITY_BYTES) return false;
+        // A JSON escape takes at most six bytes per UTF-16 code unit.
+        if (characters * 6 <= MAX_IDENTITY_BYTES) return true;
+        return modifiedUtfLength(GSON.toJson(dimension)) + modifiedUtfLength(GSON.toJson(list))
+                + modifiedUtfLength(GSON.toJson(waypoint)) - 6 <= MAX_IDENTITY_BYTES;
+    }
+
+    private static int modifiedUtfLength(String value) {
+        int bytes = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch >= 1 && ch <= 127) bytes++;
+            else if (ch <= 2047) bytes += 2;
+            else bytes += 3;
+        }
+        return bytes;
     }
 
     private record Payload(

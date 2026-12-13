@@ -46,6 +46,33 @@ class NavigationServiceTest {
     }
 
     @Test
+    void longNavigationIdentityRoundTripsAndOversizedRetargetPreservesSelection() {
+        String name = "a".repeat(16_384);
+        var selected = service.navigate(firstPlayer, target(name, 1, 2, 3));
+        assertTrue(selected.successful());
+        String encoded = NavigationSessionCodec.encode(selected.session());
+        assertEquals(name, NavigationSessionCodec.decode(encoded).orElseThrow().waypointName());
+
+        var tooLarge = target("<".repeat(12_000), 4, 5, 6);
+        assertEquals(NavigationResult.Code.TARGET_UNAVAILABLE, service.retarget(firstPlayer, tooLarge).code());
+        assertEquals(name, service.findSession(firstPlayer.uuid()).orElseThrow().target().waypointName());
+        assertEquals(NavigationResult.Code.TARGET_UNAVAILABLE, service.navigate(secondPlayer, tooLarge).code());
+        assertTrue(service.findSession(secondPlayer.uuid()).isEmpty());
+    }
+
+    @Test
+    void navigationIdentityLimitCountsEscapedAndMultibyteText() throws Exception {
+        int available = 65_535 - 1_024 - "minecraft:overworld".length() - "test-list".length();
+        String name = "<界".repeat(available / 9) + "a".repeat(available % 9);
+        var accepted = service.navigate(firstPlayer, target(name, 0, 0, 0));
+        assertTrue(accepted.successful());
+        String encoded = NavigationSessionCodec.encode(accepted.session());
+        new java.io.DataOutputStream(java.io.OutputStream.nullOutputStream()).writeUTF(encoded);
+        assertEquals(name, NavigationSessionCodec.decode(encoded).orElseThrow().waypointName());
+        assertFalse(service.navigate(firstPlayer, target(name + "x", 0, 0, 0)).successful());
+    }
+
+    @Test
     void initialNavigationUsesActionbarAndSessionsAreIsolatedPerPlayer() {
         NavigationTarget firstTarget = target("First", 10, 64, 0);
         NavigationTarget secondTarget = target("Second", -10, 64, 0);

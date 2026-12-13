@@ -116,6 +116,8 @@ public final class ClientWaypointCollections {
     }
 
     private void invalidateServer() {
+        // Visibility and expansion can change after the final synchronization packet.
+        if (ready(ClientWaypointSource.PRIVATE)) files(ClientWaypointSource.PRIVATE).saveAllWaypointFiles();
         generation++;
         privateReadable = false;
         pendingEdits.clear();

@@ -4,6 +4,15 @@
   "waypoint.remove.list.success": "路徑點清單「{0}」已被移除",
   "waypoint.remove.list.nonempty": "無法移除非空清單「{0}」",
 
+  "waypoint.navigation.wrong_dimension": "前往{0}",
+  "waypoint.navigation.inventory.insufficient": "導航需要{0}個空嘅物品欄欄位，但目前得{1}個",
+  "waypoint.navigation.item.movement_denied": "導航物品必須留喺擁有者嘅物品欄內",
+  "waypoint.navigation.item.restored": "已還原遺失嘅導航物品",
+  "waypoint.navigation.item.deduplicated": "已移除重複或無效嘅導航物品",
+  "waypoint.navigation.unit.meter": "{0}米",
+
+  "waypoint.network.encoding_failed": "路徑點訊息過大或無法編碼",
+
   "wp.count.waypoint.one": "{0} 個路徑點",
   "wp.count.waypoint.other": "{0} 個路徑點",
   "wp.count.list.one": "{0} 個列表",

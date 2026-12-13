@@ -6,6 +6,7 @@ import _959.server_waypoint.core.edit.EditTarget;
 import _959.server_waypoint.core.edit.PatchField;
 import _959.server_waypoint.core.edit.WaypointListPatch;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
+import _959.server_waypoint.core.waypoint.WaypointList;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -222,6 +223,64 @@ class PrivateWaypointStoreTest {
                 assertThrows(IOException.class, () -> add(store, owner, OVERWORLD, "Homes", "Base"));
             }
             assertEquals(invalid, Files.readString(file));
+        }
+    }
+
+    @Test
+    void noOpAndSingleDimensionMutationsLeaveOtherFilesAlone() throws IOException {
+        UUID owner = UUID.randomUUID();
+        try (var store = new PrivateWaypointStore(root, PrivateWaypointConfig::new)) {
+            add(store, owner, OVERWORLD, "Homes", "Base");
+            add(store, owner, NETHER, "Homes", "Portal");
+            Path overworld = root.resolve(owner.toString()).resolve("minecraft$overworld.json");
+            Path nether = root.resolve(owner.toString()).resolve("minecraft$the_nether.json");
+            var original = java.nio.file.attribute.FileTime.fromMillis(1000);
+            Files.setLastModifiedTime(overworld, original);
+            Files.setLastModifiedTime(nether, original);
+
+            var result = store.withOwner(owner, files -> files.addWaypointList(OVERWORLD, "Homes", "Homes", ignored -> {}));
+            assertEquals(WaypointFilesManagerCore.AddWaypointListStatus.EXISTS, result.status());
+            assertEquals(original, Files.getLastModifiedTime(overworld));
+            add(store, owner, OVERWORLD, "Homes", "Village");
+            store.evict(owner);
+            assertEquals(original, Files.getLastModifiedTime(nether));
+            assertEquals(2, count(store, owner, OVERWORLD));
+        }
+    }
+
+    @Test
+    void replacementWithSameSyncNumberPersistsNewContents() throws IOException {
+        UUID owner = UUID.randomUUID();
+        try (var store = new PrivateWaypointStore(root, PrivateWaypointConfig::new)) {
+            for (String name : java.util.List.of("Old", "New")) {
+                store.withOwner(owner, files -> files.putWaypointList(OVERWORLD,
+                        new WaypointList("Homes", 7, java.util.List.of(waypoint(name)))));
+            }
+            store.evict(owner);
+            assertNotNull(store.withOwner(owner, files -> files.getWaypointFileManager(OVERWORLD)
+                    .getWaypointListByName("Homes").getWaypointByName("New")));
+        }
+    }
+
+    @Test
+    void failedSecondDimensionRetriesWithoutRewritingSuccessfulFirstSave() throws IOException {
+        UUID owner = UUID.randomUUID();
+        Path directory = root.resolve(owner.toString());
+        Path first = directory.resolve("minecraft$overworld.json");
+        Path second = directory.resolve("minecraft$the_nether.json");
+        try (var store = new PrivateWaypointStore(root, PrivateWaypointConfig::new)) {
+            assertThrows(IOException.class, () -> store.withOwner(owner, files -> {
+                files.addWaypoint(OVERWORLD, "Homes", waypoint("Base"), ignored -> {});
+                files.addWaypoint(NETHER, "Homes", waypoint("Portal"), ignored -> {});
+                Files.createDirectory(second);
+                return null;
+            }));
+            var original = java.nio.file.attribute.FileTime.fromMillis(1000);
+            Files.setLastModifiedTime(first, original);
+            Files.delete(second);
+            store.evict(owner);
+            assertEquals(original, Files.getLastModifiedTime(first));
+            assertEquals(1, count(store, owner, NETHER));
         }
     }
 

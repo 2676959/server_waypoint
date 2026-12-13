@@ -47,7 +47,7 @@ dependencies {
     api("org.jetbrains:annotations:26.0.2")
     api("org.slf4j:slf4j-api:1.7.30")
     api("com.google.code.gson:gson:2.10.1")
-    api("io.netty:netty-buffer:4.1.+")
+    api("io.netty:netty-buffer:${property("netty_buffer_version")}")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

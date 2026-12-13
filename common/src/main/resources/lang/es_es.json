@@ -4,6 +4,15 @@
   "waypoint.remove.list.success": "La lista de waypoints \"{0}\" se ha eliminado",
   "waypoint.remove.list.nonempty": "No se puede eliminar la lista de waypoints no vacía: \"{0}\"",
 
+  "waypoint.navigation.wrong_dimension": "Viaja a {0}",
+  "waypoint.navigation.inventory.insufficient": "La navegación requiere {0} espacios libres en el inventario, pero solo hay {1}",
+  "waypoint.navigation.item.movement_denied": "Los objetos de navegación deben permanecer en el inventario de su propietario",
+  "waypoint.navigation.item.restored": "Se ha restaurado un objeto de navegación que faltaba",
+  "waypoint.navigation.item.deduplicated": "Se han eliminado los objetos de navegación duplicados o no válidos",
+  "waypoint.navigation.unit.meter": "{0} m",
+
+  "waypoint.network.encoding_failed": "El mensaje de puntos de ruta es demasiado grande o no se ha podido codificar",
+
   "wp.count.waypoint.one": "{0} punto de ruta",
   "wp.count.waypoint.other": "{0} puntos de ruta",
   "wp.count.list.one": "{0} lista",

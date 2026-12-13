@@ -7,17 +7,54 @@ import _959.server_waypoint.crossserver.transport.TransportMode;
 import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
 import _959.server_waypoint.crossserver.protocol.*;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import java.time.Instant;
 import java.util.*;
 
 /** Bounded outer message; remote catalog bytes retain their canonical application representation. */
 public final class RemoteCatalogMessageCodec {
     public static final int MAX_BYTES = 8 * 1024 * 1024;
+    private static final int REQUEST_BYTES = 2 * Long.BYTES;
     private static final ApplicationCodec CATALOG = new ApplicationCodec(ProtocolLimits.DEFAULT);
     private RemoteCatalogMessageCodec() { }
+
+    public static final class PreparedBody {
+        private final byte[] bytes;
+        private final int claimedBytes;
+
+        private PreparedBody(ByteBuf encoded, int claimedBytes) {
+            this.bytes = new byte[encoded.writerIndex() - REQUEST_BYTES];
+            encoded.getBytes(REQUEST_BYTES, bytes);
+            this.claimedBytes = claimedBytes;
+        }
+
+        private void write(ByteBuf out, EncodingContext context) {
+            context.claimBytes(claimedBytes);
+            out.writeBytes(bytes);
+        }
+    }
+
+    /** Validate once against the same byte and allocation limits as the receiving client. */
+    public static PreparedBody prepare(RemoteCatalogMessage message) {
+        var buffer = Unpooled.buffer(256, MAX_BYTES);
+        try {
+            var context = new EncodingContext(ChunkedMessageManager.MAX_MESSAGE_BYTES);
+            encode(buffer, message, context);
+            decode(buffer, new DecodingContext(ChunkedMessageManager.MAX_MESSAGE_BYTES, ChunkedMessageManager.MAX_DECODED_OBJECTS));
+            return new PreparedBody(buffer, context.claimedBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
     public static void encode(ByteBuf out, RemoteCatalogMessage message, EncodingContext context) {
         int start = out.writerIndex();
         out.writeLong(message.requestId().getMostSignificantBits()); out.writeLong(message.requestId().getLeastSignificantBits());
+        PreparedBody prepared = message.body().prepared();
+        if (prepared != null) {
+            prepared.write(out, context);
+            return;
+        }
         out.writeInt(stateId(message.state())); out.writeInt(message.servers().size());
         for (var entry : message.servers().entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator.comparing(RemoteServerId::value))).toList()) {
             var view = entry.getValue();

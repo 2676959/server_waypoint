@@ -1,5 +1,27 @@
 # Changelog
 
+## Server Waypoint 4.1.1
+
+4.1.1 keeps the client, server and Velocity protocols used by 4.1.0.
+
+### Fixes
+
+- Each singleplayer save now has its own Private waypoint cache. Worlds with matching list names and revisions could previously show each other's waypoints.
+- Private lists remember whether you hid or collapsed them when you disconnect or switch servers, even if no further waypoint updates arrive.
+- Shared edits from the waypoint manager now refresh navigation and broadcast in revision order. On Folia, a simultaneous command in another region could cause clients to miss both updates.
+- The client uses default settings if `client-config.json` is empty, malformed or unreadable. It backs up the damaged file before saving new settings and replaces the file atomically where supported.
+- Invalid Local profile records now report a storage error and leave the index untouched. Shared and Private waypoint setup can continue.
+- Long waypoint names can now survive a navigation session save and reload. If a target's identifiers exceed the storage budget after JSON escaping, selecting it leaves the current navigation target in place.
+- Removing markers frees their render IDs. Repeatedly hiding and showing waypoints no longer exhausts the ID pool after 20,000 additions.
+- Added missing navigation and network error translations in Spanish, Hebrew and Traditional Chinese for Hong Kong and Taiwan.
+
+### Performance and maintenance
+
+- Private waypoint storage on the server writes only changed dimensions and retries failed writes without rewriting dimensions that already saved.
+- Servers reuse the encoded remote catalog across polls while checking each player's permissions. Backends skip serialization when the catalog is unchanged and already delivered.
+- The proxy retains unrelated catalog updates while space permits and reuses the encoded snapshot size when checking cache limits.
+- Pinned the shared Netty buffer dependency to `4.1.141.Final` and extended translation checks to every English key in all six locales.
+
 ## Server Waypoint 4.1.0
 
 This release adds private waypoints on the server, local waypoints on the client, a server-side world marker, and a waypoint manager status bar. It also adds configurable teleport shortcuts, waypoint update notifications and server settings for announcements and uploads.

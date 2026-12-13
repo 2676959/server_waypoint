@@ -4,6 +4,15 @@
   "waypoint.remove.list.success": "רשימת נקודות הציון \"{0}\" נמחקה",
   "waypoint.remove.list.nonempty": "אי אפשר למחוק רשימת נקודות ציון שאינה ריקה: \"{0}\"",
 
+  "waypoint.navigation.wrong_dimension": "יש להגיע אל {0}",
+  "waypoint.navigation.inventory.insufficient": "לניווט נדרשות {0} משבצות פנויות במלאי, אך יש רק {1}",
+  "waypoint.navigation.item.movement_denied": "פריטי הניווט חייבים להישאר במלאי של בעליהם",
+  "waypoint.navigation.item.restored": "פריט ניווט חסר שוחזר",
+  "waypoint.navigation.item.deduplicated": "פריטי ניווט כפולים או לא תקינים הוסרו",
+  "waypoint.navigation.unit.meter": "{0} מ׳",
+
+  "waypoint.network.encoding_failed": "הודעת נקודות הציון גדולה מדי או שלא ניתן לקודד אותה",
+
   "wp.count.waypoint.one": "{0} נקודת ציון",
   "wp.count.waypoint.other": "{0} נקודות ציון",
   "wp.count.list.one": "{0} רשימה",

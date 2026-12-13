@@ -51,9 +51,10 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -117,6 +118,7 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
     public LocalWaypointProfiles localProfiles() { return this.localProfiles; }
     private final Path gameRoot;
     private final Path configPath;
+    private boolean preserveConfigOnSave;
     private final Path widgetThemePath;
     private final Minecraft mc;
     private Connection packConfigurationConnection;
@@ -228,39 +230,55 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         this.synchronizationTracker.clearAll();
     }
 
-    private Gson getGson() {
-        return new GsonBuilder().setPrettyPrinting().excludeFieldsWithoutExposeAnnotation().create();
-    }
+    private static final Gson CONFIG_GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .excludeFieldsWithoutExposeAnnotation()
+            .create();
 
     public void loadConfig() {
-        final Gson GSON = getGson();
-        if (Files.exists(configPath)) {
+        boolean missing = Files.notExists(configPath);
+        preserveConfigOnSave = false;
+        ClientConfig loaded = null;
+        if (!missing) {
             try (Reader reader = Files.newBufferedReader(configPath)) {
-                clientConfig = GSON.fromJson(reader, ClientConfig.class);
-                OptimizedWaypointRenderer.enableRendering(clientConfig.isEnableWaypointRender());
-                OptimizedWaypointRenderer.setWaypointScalingFactor(clientConfig.getWaypointScalingFactor());
-                OptimizedWaypointRenderer.setWaypointVerticalOffset(clientConfig.getWaypointVerticalOffset());
-                OptimizedWaypointRenderer.setWaypointBgAlpha(clientConfig.getWaypointBackgroundAlpha());
-                OptimizedWaypointRenderer.setViewDistance(clientConfig.getViewDistance());
-            } catch (IOException e) {
-                LOGGER.error("Failed to load client config", e);
-                clientConfig = GSON.fromJson("{}", ClientConfig.class);
+                loaded = CONFIG_GSON.fromJson(reader, ClientConfig.class);
+                if (loaded == null) throw new JsonParseException("Expected a client config object");
+            } catch (IOException | JsonParseException failure) {
+                LOGGER.error("Cannot read {}, using default client settings", configPath, failure);
+                preserveConfigOnSave = true;
             }
-        } else {
-            clientConfig = GSON.fromJson("{}", ClientConfig.class);
-            saveConfig();
         }
+        clientConfig = loaded == null ? CONFIG_GSON.fromJson("{}", ClientConfig.class) : loaded;
+        OptimizedWaypointRenderer.enableRendering(clientConfig.isEnableWaypointRender());
+        OptimizedWaypointRenderer.setWaypointScalingFactor(clientConfig.getWaypointScalingFactor());
+        OptimizedWaypointRenderer.setWaypointVerticalOffset(clientConfig.getWaypointVerticalOffset());
+        OptimizedWaypointRenderer.setWaypointBgAlpha(clientConfig.getWaypointBackgroundAlpha());
+        OptimizedWaypointRenderer.setViewDistance(clientConfig.getViewDistance());
+        if (missing) saveConfig();
     }
 
     public void saveConfig() {
         try {
             Files.createDirectories(configPath.getParent());
-            try (Writer writer = Files.newBufferedWriter(configPath)) {
-                final Gson GSON = getGson();
-                GSON.toJson(clientConfig, writer);
+            Path temporary = Files.createTempFile(configPath.getParent(), "client-config-", ".tmp");
+            try {
+                Files.writeString(temporary, CONFIG_GSON.toJson(clientConfig));
+                if (preserveConfigOnSave && !Files.notExists(configPath)) {
+                    Path backup = configPath.resolveSibling("client-config.json.invalid-" + UUID.randomUUID());
+                    Files.copy(configPath, backup);
+                    LOGGER.warn("Preserved unreadable client config at {}", backup);
+                    preserveConfigOnSave = false;
+                }
+                try {
+                    Files.move(temporary, configPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(temporary, configPath, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temporary);
             }
-        } catch (IOException e) {
-            LOGGER.error("Failed to save client config", e);
+        } catch (IOException failure) {
+            LOGGER.error("Failed to save client config", failure);
         }
     }
 
@@ -435,6 +453,12 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         return shared && privateRequested;
     }
 
+    void beginSingleplayerConnection(UUID account, Path worldSave, String worldName) throws IOException {
+        // Integrated servers share the installation's server ID, but each save owns its revisions.
+        this.collections.beginConnection(account, "integrated:" + worldSave.toAbsolutePath().normalize());
+        this.localProfiles.joinSingleplayer(account, worldSave, worldName);
+    }
+
     public void onJoinServer(LocalWaypointFingerprint fingerprint) {
         this.connectionGeneration++;
         this.incompatibleServerProtocol = null;
@@ -447,17 +471,19 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         isXaerosMinimapReady = false;
         MapModIntegrations.clearPendingSync();
         LOGGER.info("join server");
-        ServerData serverEntry = this.mc.getCurrentServer();
-        this.collections.beginConnection(this.mc.getUser().getProfileId(),
-                serverEntry == null ? "integrated" : serverEntry.ip);
+        UUID account = this.mc.getUser().getProfileId();
         try {
             var integratedServer = this.mc.getSingleplayerServer();
             if (integratedServer != null) {
-                this.localProfiles.joinSingleplayer(this.mc.getUser().getProfileId(), integratedServer.getWorldPath(LevelResource.ROOT),
+                this.beginSingleplayerConnection(account, integratedServer.getWorldPath(LevelResource.ROOT),
                         integratedServer.getWorldData().getLevelName());
-            } else if (serverEntry != null) {
-                this.localProfiles.joinMultiplayer(this.mc.getUser().getProfileId(), serverEntry.ip, fingerprint);
-                if (packHash != null) this.localProfiles.observeFingerprint("pack", packHash);
+            } else {
+                ServerData serverEntry = this.mc.getCurrentServer();
+                this.collections.beginConnection(account, serverEntry == null ? "" : serverEntry.ip);
+                if (serverEntry != null) {
+                    this.localProfiles.joinMultiplayer(account, serverEntry.ip, fingerprint);
+                    if (packHash != null) this.localProfiles.observeFingerprint("pack", packHash);
+                }
             }
         } catch (IOException | IllegalArgumentException exception) {
             // Retain an unsaved outgoing store for retry, but beginConnection has invalidated its

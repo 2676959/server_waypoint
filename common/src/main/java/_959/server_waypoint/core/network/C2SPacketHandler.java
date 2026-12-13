@@ -11,6 +11,7 @@ import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.command.permission.PermissionManager;
 import _959.server_waypoint.core.edit.EditResultStatus;
 import _959.server_waypoint.core.edit.EditTarget;
+import _959.server_waypoint.core.edit.WaypointEditResult;
 import _959.server_waypoint.navigation.NavigationService;
 import _959.server_waypoint.navigation.NavigationTarget;
 import _959.server_waypoint.core.network.buffer.*;
@@ -109,7 +110,7 @@ public class C2SPacketHandler<S, K, P> {
         boolean authorized = this.permissionManager.checkPlayerPermission(player,
                 this.permissionManager.keys.remoteList(), CONFIG.CommandPermission().remoteList());
         this.sender.sendPlayerChunkedMessage(player,
-                _959.server_waypoint.crossserver.catalog.ClientCatalogSync.snapshot(request.requestId(), authorized,
+                this.remoteCatalogSync.snapshot(request.requestId(), authorized,
                         authorized ? this.waypointServer.remoteCatalogStore().snapshot() : Map.of()));
     }
 
@@ -231,48 +232,28 @@ public class C2SPacketHandler<S, K, P> {
         }
         try {
             WaypointCollectionKey key = this.collection(player, request.scope());
-            var resultHolder = new AtomicReference<_959.server_waypoint.core.edit.WaypointEditResult>();
-            this.waypointServer.withCollection(key, files -> {
-                files.updateWaypoint(
-                        EditTarget.waypoint(request.dimensionName(), request.listIdentifier(), request.waypointIdentifier()),
-                        request.expectedListRevision(), request.patch(),
-                        result -> {
-                            if (result.status() == EditResultStatus.SUCCESS) {
-                                ChunkedMessageManager.validateEncodable(this.toModificationMessage(request, result));
-                                ChunkedMessageManager.validateEncodable(this.toEditResultMessage(request, result));
-                            }
-                        }, result -> {
-                            resultHolder.set(result);
-                            if (result.status() == EditResultStatus.SUCCESS && request.scope() == WaypointScope.SHARED) {
-                                String outcome = "success";
-                                try { this.waypointServer.saveWaypointFile(Objects.requireNonNull(result.fileManager())); }
-                                catch (IOException exception) {
-                                    outcome = "save_failed";
-                                    LOGGER.error("Failed to persist waypoint edit", exception);
-                                }
-                                PlayerActionLog.log(this.sender.playerActor(player), "edit", outcome,
-                                        "via", "gui", "dimension", request.dimensionName(),
-                                        "list", request.listIdentifier(), "waypoint", request.waypointIdentifier(),
-                                        "new_waypoint", Objects.requireNonNull(result.afterSnapshot()).name());
-                            }
-                        });
-                return null;
-            }, () -> {
-                var result = Objects.requireNonNull(resultHolder.get());
-                if (result.status() == EditResultStatus.SUCCESS) {
-                    WaypointList list = Objects.requireNonNull(result.listSnapshot());
-                    this.navigationService.refreshTarget(
-                            new NavigationTarget(key, request.dimensionName(), list, Objects.requireNonNull(result.beforeSnapshot())),
-                            new NavigationTarget(key, request.dimensionName(), list, Objects.requireNonNull(result.afterSnapshot())));
-                    if (request.scope() == WaypointScope.PRIVATE) {
-                        PlayerActionLog.log(this.sender.playerActor(player), "edit", "success", "via", "gui",
-                                "scope", "private", "dimension", request.dimensionName(), "list", request.listIdentifier());
-                        this.delivery().sendPrivate(player, this.toModificationMessage(request, result));
-                    } else {
-                        this.waypointBroadcast.sendEditFromPlayer(player, this.toModificationMessage(request, result), list);
+            var privateResult = new AtomicReference<WaypointEditResult>();
+            this.waypointServer.withCollection(key, files -> files.updateWaypoint(
+                    EditTarget.waypoint(request.dimensionName(), request.listIdentifier(), request.waypointIdentifier()),
+                    request.expectedListRevision(), request.patch(),
+                    result -> {
+                        if (result.status() == EditResultStatus.SUCCESS) {
+                            ChunkedMessageManager.validateEncodable(this.toModificationMessage(request, result));
+                            ChunkedMessageManager.validateEncodable(this.toEditResultMessage(request, result));
+                        }
+                    }, result -> {
+                        // Shared broadcasts must run in the dimension's ordered callback. Private
+                        // delivery waits for the owner store to flush while it still holds the gate.
+                        if (key.scope() == WaypointScope.SHARED) {
+                            this.completeWaypointEdit(player, key, request, result);
+                        } else {
+                            privateResult.set(result);
+                        }
                     }
+            ), () -> {
+                if (key.scope() == WaypointScope.PRIVATE) {
+                    this.completeWaypointEdit(player, key, request, Objects.requireNonNull(privateResult.get()));
                 }
-                this.sendEditResult(player, request, result.status(), result.afterSnapshot(), result.syncNum());
             });
         } catch (IOException exception) {
             LOGGER.warn("Cannot persist private waypoint edit", exception);
@@ -294,9 +275,41 @@ public class C2SPacketHandler<S, K, P> {
         }
     }
 
+    private void completeWaypointEdit(P player, WaypointCollectionKey key, WaypointEditRequestMessage request,
+                                      WaypointEditResult result) {
+        if (result.status() == EditResultStatus.SUCCESS) {
+            WaypointList list = Objects.requireNonNull(result.listSnapshot());
+            var after = Objects.requireNonNull(result.afterSnapshot());
+            if (key.scope() == WaypointScope.SHARED) {
+                String outcome = "success";
+                try {
+                    this.waypointServer.saveWaypointFile(Objects.requireNonNull(result.fileManager()));
+                } catch (IOException exception) {
+                    outcome = "save_failed";
+                    LOGGER.error("Failed to persist waypoint edit", exception);
+                }
+                PlayerActionLog.log(this.sender.playerActor(player), "edit", outcome,
+                        "via", "gui", "dimension", request.dimensionName(),
+                        "list", request.listIdentifier(), "waypoint", request.waypointIdentifier(),
+                        "new_waypoint", after.name());
+            }
+            this.navigationService.refreshTarget(
+                    new NavigationTarget(key, request.dimensionName(), list, Objects.requireNonNull(result.beforeSnapshot())),
+                    new NavigationTarget(key, request.dimensionName(), list, after));
+            if (key.scope() == WaypointScope.PRIVATE) {
+                PlayerActionLog.log(this.sender.playerActor(player), "edit", "success", "via", "gui",
+                        "scope", "private", "dimension", request.dimensionName(), "list", request.listIdentifier());
+                this.delivery().sendPrivate(player, this.toModificationMessage(request, result));
+            } else {
+                this.waypointBroadcast.sendEditFromPlayer(player, this.toModificationMessage(request, result), list);
+            }
+        }
+        this.sendEditResult(player, request, result.status(), result.afterSnapshot(), result.syncNum());
+    }
+
     private WaypointModificationMessage toModificationMessage(
             WaypointEditRequestMessage request,
-            _959.server_waypoint.core.edit.WaypointEditResult result
+            WaypointEditResult result
     ) {
         WaypointList list = Objects.requireNonNull(result.listSnapshot());
         return new WaypointModificationMessage(
@@ -312,7 +325,7 @@ public class C2SPacketHandler<S, K, P> {
 
     private WaypointEditResultMessage toEditResultMessage(
             WaypointEditRequestMessage request,
-            _959.server_waypoint.core.edit.WaypointEditResult result
+            WaypointEditResult result
     ) {
         return new WaypointEditResultMessage(
                 request.scope(), request.requestId(),

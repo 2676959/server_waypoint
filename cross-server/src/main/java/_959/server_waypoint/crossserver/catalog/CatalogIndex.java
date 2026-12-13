@@ -20,6 +20,11 @@ public final class CatalogIndex {
         long staleSince;
         boolean stale;
         Object owner;
+
+        void discardDelta() {
+            delta = null;
+            deltaBytes = 0;
+        }
     }
     private final Map<RemoteServerId, Entry> entries = new HashMap<>();
     private final CatalogCacheLimits limits;
@@ -35,18 +40,14 @@ public final class CatalogIndex {
             if (entries.size() >= limits.servers()) throw new IOException("Catalog identity limit");
             entry = new Entry();
             entry.metadataBytes = id.value().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + ServerIcon.DEFAULT.length();
-            if (entry.metadataBytes > limits.perServerBytes() || retainedBytes() + entry.metadataBytes > limits.totalBytes()) {
+            if (entry.metadataBytes > limits.perServerBytes() || !makeRoom(entry.metadataBytes, null)) {
                 throw new IOException("Catalog metadata cache limit");
             }
             Entry target = entry;
-            ApplicationCodec codec = new ApplicationCodec(protocol);
-            entry.receiver = new CatalogReceiver(id, protocol, candidate -> {
-                int size = codec.encodeCatalog(candidate).length;
-                // Deltas are optional acceleration; discard them before rejecting authoritative data.
-                entries.values().forEach(value -> { value.delta = null; value.deltaBytes = 0; });
-                long total = retainedBytes();
-                if (size + target.metadataBytes + target.pendingMetadataBytes > limits.perServerBytes()
-                        || total - target.bytes + size > limits.totalBytes()) return false;
+            entry.receiver = new CatalogReceiver(id, protocol, size -> {
+                if (size + target.metadataBytes + target.pendingMetadataBytes > limits.perServerBytes()) return false;
+                // A new snapshot supersedes only this source's previous delta.
+                if (!makeRoom(size - target.bytes, target)) return false;
                 target.bytes = size;
                 return true;
             });
@@ -62,12 +63,11 @@ public final class CatalogIndex {
         if (entry == null || entry.owner != owner) throw new IOException("Unadmitted catalog source or session");
         try {
             if (received.envelope().message() instanceof ApplicationMessage.CatalogMetadata metadata) {
-                entries.values().forEach(value -> { value.delta = null; value.deltaBytes = 0; });
                 int bytes = metadata.displayName().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + metadata.iconItem().length();
-                if (entry.bytes + entry.metadataBytes + bytes > limits.perServerBytes()
-                        || retainedBytes() - entry.pendingMetadataBytes + bytes > limits.totalBytes()) {
-                    throw new IOException("Catalog metadata cache limit");
-                }
+                int required = entry.bytes + entry.metadataBytes + bytes;
+                if (required > limits.perServerBytes()) throw new IOException("Catalog metadata cache limit");
+                Entry dropDelta = required + entry.deltaBytes > limits.perServerBytes() ? entry : null;
+                if (!makeRoom(bytes - entry.pendingMetadataBytes, dropDelta)) throw new IOException("Catalog metadata cache limit");
                 entry.pendingMetadataBytes = bytes;
             }
             boolean gap = entry.receiver.receive(owner, received);
@@ -103,8 +103,31 @@ public final class CatalogIndex {
         if (entry != null) discard(entry);
     }
     private void discard(Entry entry) {
-        entry.receiver.expire(); entry.bytes = 0; entry.delta = null; entry.deltaBytes = 0;
+        entry.receiver.expire(); entry.bytes = 0; entry.discardDelta();
     }
+    /** Prefer authoritative data, evicting the fewest cached deltas needed to fit it. */
+    private boolean makeRoom(int additionalBytes, Entry superseded) {
+        long excess = retainedBytes() + additionalBytes - limits.totalBytes();
+        if (excess > 0 && entries.values().stream().mapToLong(entry -> entry.deltaBytes).sum() < excess) {
+            return false;
+        }
+        if (superseded != null) {
+            excess -= superseded.deltaBytes;
+            superseded.discardDelta();
+        }
+        if (excess <= 0) return true;
+        var candidates = entries.values().stream()
+                .filter(entry -> entry.delta != null)
+                .sorted(Comparator.comparingInt((Entry entry) -> entry.deltaBytes).reversed())
+                .toList();
+        for (Entry entry : candidates) {
+            excess -= entry.deltaBytes;
+            entry.discardDelta();
+            if (excess <= 0) return true;
+        }
+        return false;
+    }
+
     private void refresh(Entry entry) {
         CatalogReceiver.View view = entry.receiver.view();
         if (view.state() == RemoteCatalogState.AVAILABLE) { entry.stale = false; return; }
