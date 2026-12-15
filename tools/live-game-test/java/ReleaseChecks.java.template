@@ -71,7 +71,7 @@ final class ReleaseChecks {
     private static void click(String field) throws Exception {
         var screen = GameApi.screen(LiveChecks.mc);
         var button = widget(screen, field);
-        check(button.visible && button.active && GameApi.click(screen, button), "Could not click " + field);
+        check(WidgetVisibility.isVisible(button) && button.active && GameApi.click(screen, button), "Could not click " + field);
     }
 
     private static WaypointManagerScreen manager(ClientWaypointQuery.View view) {
@@ -104,9 +104,14 @@ final class ReleaseChecks {
                 check(destination.source() == view.destination(), "Wrong Add destination in " + view);
                 click("cancelButton");
             }
-            manager(ClientWaypointQuery.View.LOCAL);
-            click("profileButton");
-            check(GameApi.screen(LiveChecks.mc) instanceof LocalWaypointProfilesScreen, "Profile button did not open profiles");
+            var local = manager(ClientWaypointQuery.View.LOCAL);
+            var footer = LiveChecks.field(local, "footer");
+            var menu = (AbstractDropdownMenuWidget) widget(footer, "profileMenu");
+            check(GameApi.click(local, menu) && menu.isExpanded(), "Profile menu did not open");
+            var items = menu.getMenuItems();
+            check(!items.isEmpty() && GameApi.click(local, items.get(items.size() - 1)),
+                    "Could not click Manage profiles");
+            check(GameApi.screen(LiveChecks.mc) instanceof LocalWaypointProfilesScreen, "Profile menu did not open profiles");
             var profiles = mod().localProfiles();
             var original = profiles.active();
             var alternate = profiles.create("Release temporary");

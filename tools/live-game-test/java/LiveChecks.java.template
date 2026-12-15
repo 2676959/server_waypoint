@@ -1,5 +1,9 @@
 import _959.server_waypoint.common.client.WaypointClientMod;
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
+import _959.server_waypoint.common.client.integrations.ClientWaypointSyncEvent;
+import _959.server_waypoint.common.client.integrations.MapModIntegrations;
 import _959.server_waypoint.common.server.WaypointServerMod;
+import _959.server_waypoint.core.network.upload.UploadTarget;
 import _959.server_waypoint.core.waypoint.*;
 import _959.server_waypoint.util.NamespacedId;
 
@@ -154,6 +158,10 @@ public class LiveChecks {
         throw new NoSuchMethodException(name);
     }
 
+    static void syncMap(UploadTarget target, ClientWaypointSyncEvent event) {
+        MapModIntegrations.find(target).orElseThrow().onClientWaypointSync(event, WaypointClientMod.getInstance());
+    }
+
     static SimpleWaypoint wp(String name) {
         return new SimpleWaypoint(
                 name,
@@ -179,7 +187,7 @@ public class LiveChecks {
     static void click(Screen screen, Object obj) throws Exception {
         net.minecraft.client.gui.components.AbstractWidget b =
                 (net.minecraft.client.gui.components.AbstractWidget) obj;
-        require(b.active && b.visible, "button inactive " + b.getMessage().getString());
+        require(b.active && WidgetVisibility.isVisible(b), "button inactive " + b.getMessage().getString());
         require(GameApi.click(screen, b), "click not handled " + b.getMessage().getString());
     }
 
@@ -300,7 +308,7 @@ public class LiveChecks {
         require(directControl != null, "Default-set option missing from live settings screen");
         var toggle = (net.minecraft.client.gui.components.AbstractWidget) call(directControl, "widget");
         list.reveal(toggle);
-        require(toggle.active && toggle.visible, "Default-set toggle unavailable");
+        require(toggle.active && WidgetVisibility.isVisible(toggle), "Default-set toggle unavailable");
         if (config.isXaeroDefaultListDirectSync() != direct) click(settings, toggle);
         require(config.isXaeroDefaultListDirectSync() == direct, "Settings click did not change mode");
         Object xaero = null;
@@ -361,8 +369,8 @@ public class LiveChecks {
             require(_959.server_waypoint.common.util.SyncedWaypointHighlight.xaerosWaypointBackground(direct, waypoint) != 0, "Default server waypoint not highlighted");
             require(_959.server_waypoint.common.util.SyncedWaypointName.toDisplayWaypointName(waypoint.getName()).equals("default-live"), "Owned default name not readable");
             named(world.getWaypointSet("Default-test-personal"), "other-personal");
-            _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper.replaceList(
-                    "minecraft:overworld", new WaypointList(DEFAULT_SET, 1, List.of(wp("ambiguous␟name"))));
+            syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.listReplaced(
+                    "minecraft:overworld", new WaypointList(DEFAULT_SET, 1, List.of(wp("ambiguous␟name")))));
             require(direct.size() == 1 && direct.get(0) == waypoint,
                     "Ambiguous full-list replacement destroyed the existing default waypoint");
             var session = _959.server_waypoint.common.util.XaeroMinimapHelper.getMinimapSession();
@@ -397,12 +405,15 @@ public class LiveChecks {
             direct.add(personalDuplicate);
             require(_959.server_waypoint.common.util.SyncedWaypointHighlight.xaerosWaypointBackground(direct, personalDuplicate) == 0,
                     "Personal duplicate in default set received server highlighting");
-            _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper.applyModification("minecraft:overworld", DEFAULT_SET, WaypointModificationType.ADD, wp("incremental"), null);
+            syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.waypointModified(
+                    "minecraft:overworld", DEFAULT_SET, WaypointModificationType.ADD, wp("incremental"), null));
             named(direct, "sw␟incremental");
-            _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper.applyModification("minecraft:overworld", DEFAULT_SET, WaypointModificationType.UPDATE, wp("renamed"), "incremental");
+            syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.waypointModified(
+                    "minecraft:overworld", DEFAULT_SET, WaypointModificationType.UPDATE, wp("renamed"), "incremental"));
             require(direct.size() == 3, "Incremental rename left old entry or removed personal duplicate");
             named(direct, "sw␟renamed");
-            _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper.applyModification("minecraft:overworld", DEFAULT_SET, WaypointModificationType.REMOVE, null, "renamed");
+            syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.waypointModified(
+                    "minecraft:overworld", DEFAULT_SET, WaypointModificationType.REMOVE, null, "renamed"));
             require(direct.size() == 2, "Incremental remove failed");
             named(direct, "default-live");
             configSync(false);
@@ -686,8 +697,7 @@ public class LiveChecks {
             final Screen[] previous = new Screen[1];
             client(
                     () -> {
-                        _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.allSynced());
                         var world =
                                 _959.server_waypoint.common.util.XaeroMinimapHelper.getMinimapWorld(
                                         _959.server_waypoint.common.util.XaeroMinimapHelper
@@ -754,8 +764,7 @@ public class LiveChecks {
         } else if (op.equals("select-nether")) {
             client(
                     () -> {
-                        _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.allSynced());
                         var session =
                                 _959.server_waypoint.common.util.XaeroMinimapHelper
                                         .getMinimapSession();
@@ -836,8 +845,7 @@ public class LiveChecks {
                     () -> {
                         _959.server_waypoint.common.client.util.MinecraftClientHelper.setScreen(
                                 mc, null);
-                        _959.server_waypoint.common.client.integrations.VoxelMapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.VOXELMAP, ClientWaypointSyncEvent.allSynced());
                         var manager =
                                 com.mamiyaotaru.voxelmap.VoxelConstants.getVoxelMapInstance()
                                         .getWaypointManager();
@@ -978,8 +986,7 @@ public class LiveChecks {
         } else if (op.equals("native-xaero")) {
             client(
                     () -> {
-                        _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.allSynced());
                         var session =
                                 _959.server_waypoint.common.util.XaeroMinimapHelper
                                         .getMinimapSession();
@@ -1063,8 +1070,7 @@ public class LiveChecks {
                                 get(screen(), "fromSet").equals(raw),
                                 "native missing-personal-set wrong source");
                         screen().onClose();
-                        _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.allSynced());
                         log(
                                 "XAERO native edit and Save preserved raw set ownership with"
                                         + " same-label personal set; opening without personal set"
@@ -1181,8 +1187,7 @@ public class LiveChecks {
         } else if (op.equals("map-cancel-add")) {
             client(
                     () -> {
-                        _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.allSynced());
                         var session =
                                 _959.server_waypoint.common.util.XaeroMinimapHelper
                                         .getMinimapSession();
@@ -1278,8 +1283,7 @@ public class LiveChecks {
                         var session =
                                 _959.server_waypoint.common.util.XaeroMinimapHelper
                                         .getMinimapSession();
-                        _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.allSynced());
                         var world =
                                 _959.server_waypoint.common.util.XaeroMinimapHelper.getMinimapWorld(
                                         session, Level.NETHER);
@@ -1395,8 +1399,7 @@ public class LiveChecks {
         } else if (op.equals("map-add-save")) {
             client(
                     () -> {
-                        _959.server_waypoint.common.client.integrations.XaerosMinimapWaypointHelper
-                                .replaceAll(WaypointClientMod.getInstance());
+                        syncMap(UploadTarget.XAERO, ClientWaypointSyncEvent.allSynced());
                         var session =
                                 _959.server_waypoint.common.util.XaeroMinimapHelper
                                         .getMinimapSession();
