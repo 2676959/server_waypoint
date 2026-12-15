@@ -1,11 +1,11 @@
 # Server Waypoint
 
-[![Fabric](https://img.shields.io/badge/1.20.x%20%201.21.x%20%2026.1--26.3-555555?style=flat-square&label=Fabric&labelColor=dbb69b)](https://modrinth.com/plugin/server_waypoint/versions?l=fabric)
-[![Forge](https://img.shields.io/badge/1.20.x%20%201.21.x%20%2026.1--26.3-555555?style=flat-square&label=Forge&labelColor=959eef)](https://modrinth.com/plugin/server_waypoint/versions?l=forge)
-[![NeoForge](https://img.shields.io/badge/1.20.2--1.20.6%20%201.21.x%20%2026.1--26.3-555555?style=flat-square&label=NeoForge&labelColor=f99e6b)](https://modrinth.com/plugin/server_waypoint/versions?l=neoforge)
-[![Paper](https://img.shields.io/badge/1.21.x%20%2026.1--26.3-555555?style=flat-square&label=Paper&labelColor=eeaaaa)](https://modrinth.com/plugin/server_waypoint/versions?l=paper)
-[![Folia](https://img.shields.io/badge/1.21.x%20%2026.1--26.3-555555?style=flat-square&label=Folia&labelColor=a5e388)](https://modrinth.com/plugin/server_waypoint/versions?l=folia)
-[![Velocity](https://img.shields.io/badge/1.20.x%20%201.21.x%20%2026.1--26.3-555555?style=flat-square&label=Velocity&labelColor=8ec9ea)](https://modrinth.com/plugin/server_waypoint/versions?l=velocity)
+[![Fabric](https://img.shields.io/badge/1.20.x%20%201.21.x%20%2026.1--26.4-555555?style=flat-square&label=Fabric&labelColor=dbb69b)](https://modrinth.com/plugin/server_waypoint/versions?l=fabric)
+[![Forge](https://img.shields.io/badge/1.20.x%20%201.21.x%20%2026.1--26.4-555555?style=flat-square&label=Forge&labelColor=959eef)](https://modrinth.com/plugin/server_waypoint/versions?l=forge)
+[![NeoForge](https://img.shields.io/badge/1.20.2--1.20.6%20%201.21.x%20%2026.1--26.4-555555?style=flat-square&label=NeoForge&labelColor=f99e6b)](https://modrinth.com/plugin/server_waypoint/versions?l=neoforge)
+[![Paper](https://img.shields.io/badge/1.21.x%20%2026.1--26.4-555555?style=flat-square&label=Paper&labelColor=eeaaaa)](https://modrinth.com/plugin/server_waypoint/versions?l=paper)
+[![Folia](https://img.shields.io/badge/1.21.x%20%2026.1--26.4-555555?style=flat-square&label=Folia&labelColor=a5e388)](https://modrinth.com/plugin/server_waypoint/versions?l=folia)
+[![Velocity](https://img.shields.io/badge/1.20.x%20%201.21.x%20%2026.1--26.4-555555?style=flat-square&label=Velocity&labelColor=8ec9ea)](https://modrinth.com/plugin/server_waypoint/versions?l=velocity)
 
 [![discord-singular](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/social/discord-singular_vector.svg)](https://discord.com/invite/tKtSSYDkHx)
 
@@ -53,7 +53,7 @@ It runs on Fabric, Forge, NeoForge, Paper, Folia and Purpur. An optional Velocit
 
 By default, players can add, edit, remove and navigate. Teleporting and uploading require operator permission. Chat can show item icons on Minecraft 1.21.9 and later.
 
-VoxelMap-Updated works with all supported Fabric builds. On Forge it works with Minecraft 1.21.11 and 26.1–26.3. On NeoForge it works with 1.21.2–1.21.4, 1.21.11 and 26.1–26.3.
+VoxelMap-Updated works with all supported Fabric builds. On Forge it works with Minecraft 1.21.11 and 26.1–26.3. On NeoForge it works with 1.21.2–1.21.4, 1.21.11 and 26.1–26.4.
 
 [Quick start](https://github.com/2676959/server_waypoint/blob/4.1.0/README.md#your-first-waypoint) · [Server guide](https://github.com/2676959/server_waypoint/blob/4.1.0/docs/tips/server-guide.md) · [Waypoint collections and profiles](https://github.com/2676959/server_waypoint/blob/4.1.0/docs/tips/server-guide.md#shared-private-and-local-waypoints) · [World marker guide](https://github.com/2676959/server_waypoint/blob/4.1.0/docs/features/world-marker/README.md) · [Velocity setup](https://github.com/2676959/server_waypoint/blob/4.1.0/docs/tips/server-guide.md#cross-server-teleport-setup)
 

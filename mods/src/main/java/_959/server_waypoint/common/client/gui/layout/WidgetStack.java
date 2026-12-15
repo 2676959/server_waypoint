@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.layout;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Direction;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Orientation;
 import _959.server_waypoint.common.client.gui.widgets.ShiftableWidget;
@@ -149,10 +150,7 @@ public class WidgetStack extends ShiftableWidget {
     extractRenderState
             (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         for (Renderable child : drawables) {
-            child.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(child, context, mouseX, mouseY, deltaTicks);
         }
     }
 

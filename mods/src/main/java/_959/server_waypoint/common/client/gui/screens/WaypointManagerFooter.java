@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.ProtocolVersion;
 import _959.server_waypoint.common.client.ClientWaypointCollections;
 import _959.server_waypoint.common.client.ClientWaypointSource;
@@ -172,23 +173,14 @@ final class WaypointManagerFooter {
         int right = this.x + this.width;
         context.fill(this.x, this.y, right, this.y + HEIGHT, WidgetThemeManager.getColor(PANEL_BACKGROUND));
         context.fill(this.x, this.y, right, this.y + 1, WidgetThemeManager.getColor(BORDER));
-        this.status.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, delta);
-        this.profileMenu.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, delta);
+        DrawContextHelper.render(this.status, context, mouseX, mouseY, delta);
+        DrawContextHelper.render(this.profileMenu, context, mouseX, mouseY, delta);
         if (this.error != null && !this.profileMenu.isExpanded()) {
             int availableWidth = Math.max(0, this.width - INSET * 2);
             this.errorText.setText(AbstractWaypointPropertiesScreen.cutToWidth(this.font, this.error.message(), availableWidth));
             this.errorText.setPosition(Math.max(this.x + INSET, right - INSET - this.errorText.getWidth()),
                     this.y + HEIGHT + 2);
-            this.errorText.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, delta);
+            DrawContextHelper.render(this.errorText, context, mouseX, mouseY, delta);
         }
         if (this.profileMenu.isExpanded()) {
             nextItemOverlayLayer(context);
@@ -379,10 +371,7 @@ final class WaypointManagerFooter {
                         WidgetThemeManager.getColor(this.marker));
             }
             if (textWidth >= font.width("…")) {
-                this.text.
-                //$ render_method_swap
-                extractRenderState
-                        (context, mouseX, mouseY, delta);
+                DrawContextHelper.render(this.text, context, mouseX, mouseY, delta);
             }
             if (this.isFocused()) {
                 renderOutline(context, this.getX(), this.getY() + 1, this.getWidth(), HEIGHT - 1,

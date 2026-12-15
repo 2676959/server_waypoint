@@ -310,9 +310,10 @@ is private to the widget. `render.IconControlRenderer` shares the icon fill, bor
 with the manager's toggles; `render`, `resolveFill` and `resolveBorder` preserve their state styling.
 
 Use `InputConstants.KEY_*` and `InputConstants.MOUSE_BUTTON_*` for input comparisons and test
-events. Minecraft 26.3 uses SDL codes, so raw GLFW values and numeric mouse buttons no longer
-match the dispatched input. A `KeyEvent` carries its secondary code as `keycode()` on 26.3 and
-`scancode()` on earlier targets; keep that accessor behind a Stonecutter predicate.
+events. Minecraft 26.3 and later use SDL codes, so raw GLFW values and numeric mouse buttons no
+longer match the dispatched input. A `KeyEvent` carries its secondary code as `keycode()` from 26.3
+and `scancode()` on earlier targets. From 26.4 its constructor also takes a repeat flag. Use
+`false` for a synthetic single key press.
 
 `ComboBoxWidget` combines editable text with a separately opened list of choices. It reuses
 `SuggestingTextInput` for cursor movement, selection, clipboard shortcuts, text rendering, and
@@ -854,7 +855,7 @@ use `ScalableText`; do not add a local `Font.split(...)` loop and repeated `draw
 - Set its maximum width to the actual available content width after padding and scrollbar space.
   Update that width when layout or viewport size changes, and use `setText` when the message changes.
 - Use a semantic theme role or color supplier so it follows theme changes.
-- Render it once through `render_method_swap` in the owner's coordinate space. It is
+- Render it once through `DrawContextHelper.render(...)` in the owner's coordinate space. It is
   non-interactive and does not require separate input registration.
 
 While wrapping, `getWidth()` is the maximum width and `getTextWidth()` is the width of the widest
@@ -1635,10 +1636,7 @@ public final class ExampleScreen extends MovementAllowedScreen {
             int mouseY,
             float deltaTicks
     ) {
-        this.layout.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.layout, context, mouseX, mouseY, deltaTicks);
     }
 
     @Override
@@ -2087,22 +2085,25 @@ The project maps these names with Stonecutter swaps:
 - `render_method_swap`: `extractRenderState` on Minecraft 26+, otherwise `render`.
 - `render_widget_method_swap`: `extractWidgetRenderState` on Minecraft 26+, otherwise `renderWidget`.
 
-### Rule of thumb
+Minecraft 26.4 passes only the graphics context to both vanilla methods. The context supplies
+`mouseX()`, `mouseY()` and `partialTicks()`. The shared `MovementAllowedScreen`,
+`ShiftableClickableWidget` and `SuggestingTextInput` entry points keep the four-argument
+drawing methods available to subclasses. Use `GuiRenderable` for layouts and other renderers
+that need the pointer their parent passes down. Its one-argument entry point on 26.4 forwards
+the context's values to that same four-argument method.
 
-Use these rules:
+### Manual rendering and visibility
 
 - A widget class overriding its drawing implementation uses `render_widget_method_swap`.
-- A screen or composite manually rendering an `AbstractWidget` normally calls the high-level method through `render_method_swap`.
-- A non-`AbstractWidget` `Renderable`, such as `WidgetStack` or `ScalableText`, exposes its render entry through `render_method_swap`.
+- A screen or composite renders each child through `DrawContextHelper.render(...)`. On 26.4 it calls the high-level vanilla entry point and uses `extractWithoutMouse` for `NO_MOUSE` so popups suppress hover and tooltips. Earlier versions receive the pointer directly.
+- A `GuiRenderable`, such as `WidgetStack` or `ScalableText`, exposes its four-argument render entry through `render_method_swap`.
+- Read or update visibility from outside a widget with `WidgetVisibility.isVisible(widget)` and `WidgetVisibility.setVisible(widget, visible)`. Use `setVisibleAndActive(widget, visible)` only when both states change together. A disabled control can still be visible.
 - Do not call the low-level widget renderer directly from a screen unless that widget deliberately calculates all required interaction state itself.
 
 Correct manual rendering from a screen or composite:
 
 ```java
-button.
-//$ render_method_swap
-extractRenderState
-        (context, mouseX, mouseY, deltaTicks);
+DrawContextHelper.render(button, context, mouseX, mouseY, deltaTicks);
 ```
 
 Correct drawing override inside a widget:
@@ -2260,7 +2261,7 @@ After a GUI change:
 - Screen construction, `init`, rendering, input, focus, and `onClose` responsibilities are separated.
 - `MovementAllowedScreen` subclasses render content through `renderScreenContents` and rely on the inherited themed background.
 - Suggestion-enabled fields provide data, rendering, and click handling.
-- Screen call sites use `render_method_swap` for ordinary `AbstractWidget` rendering.
+- Screen call sites use `DrawContextHelper.render(...)` for ordinary `AbstractWidget` rendering.
 - Widget drawing overrides use `render_widget_method_swap`.
 - Tooltips use `setTooltip(Component)` on a class that makes both calls, or `TooltipLayer.scheduleAtPointer`; nothing imports vanilla's `Tooltip`.
 - Hover-dependent drawing reads state only after the high-level wrapper has run.

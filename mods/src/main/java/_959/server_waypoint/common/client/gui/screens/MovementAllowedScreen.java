@@ -65,11 +65,20 @@ public abstract class MovementAllowedScreen extends Screen {
         super(title);
     }
 
+    //? if >=26.4 {
+    /*@Override
+    public final void extractRenderState(GuiGraphicsExtractor context) {
+        this.renderScreen(context, context.mouseX(), context.mouseY(), context.partialTicks());
+    }
+
+    private void renderScreen(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+    *///?} else {
     @Override
     public final void
     //$ render_method_swap
     extractRenderState
             (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+        //?}
         TooltipLayer.clear();
         //? if < 1.21.6 {
         /*this.renderScreenBackground(context, deltaTicks);
@@ -113,7 +122,7 @@ public abstract class MovementAllowedScreen extends Screen {
         this.renderBlurredBackground(context);
         this.renderMenuBackground(context);
         *///?} else {
-        this.extractPanorama(context, deltaTicks);
+        this.extractPanorama(context/*? if <26.4 {*/, deltaTicks/*?}*/);
         this.extractBlurredBackground(context);
         this.extractMenuBackground(context);
         //?}
@@ -136,7 +145,13 @@ public abstract class MovementAllowedScreen extends Screen {
         this.renderScreenBackground(context, deltaTicks);
         this.minecraft.gui.extractDeferredSubtitles();
     }
-    //?} elif >= 26.2 {
+    //?} elif >= 26.4 {
+    /*@Override
+    public void extractBackground(GuiGraphicsExtractor context) {
+        this.renderScreenBackground(context, context.partialTicks());
+        this.minecraft.gui.hud.extractDeferredSubtitles();
+    }
+    *///?} elif >= 26.2 {
     /*@Override
     public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         this.renderScreenBackground(context, deltaTicks);
@@ -440,7 +455,7 @@ public abstract class MovementAllowedScreen extends Screen {
         if (!movementAllowed) {
             unpressAllMovementKeys();
             //? if >= 1.21.9 {
-            return super.keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
+            return super.keyPressed(new KeyEvent(keyCode, scanCode, modifiers/*? if >=26.4 {*//*, false *//*?}*/));
             //?} else {
             /*return super.keyPressed(keyCode, scanCode, modifiers);
             *///?}
@@ -453,7 +468,7 @@ public abstract class MovementAllowedScreen extends Screen {
             return true;
         }
         //? if >= 1.21.9 {
-        boolean ret2 = super.keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
+        boolean ret2 = super.keyPressed(new KeyEvent(keyCode, scanCode, modifiers/*? if >=26.4 {*//*, false *//*?}*/));
         //?} else {
         /*boolean ret2 = super.keyPressed(keyCode, scanCode, modifiers);
         *///?}
@@ -471,14 +486,14 @@ public abstract class MovementAllowedScreen extends Screen {
         if (!movementAllowed) {
             unpressAllMovementKeys();
             //? if >= 1.21.9 {
-            return super.keyReleased(new KeyEvent(keyCode, scanCode, modifiers));
+            return super.keyReleased(new KeyEvent(keyCode, scanCode, modifiers/*? if >=26.4 {*//*, false *//*?}*/));
             //?} else {
             /*return super.keyReleased(keyCode, scanCode, modifiers);
             *///?}
         }
         boolean ret = testMovementKeysUp(keyCode);
         //? if >= 1.21.9 {
-        boolean ret2 = super.keyReleased(new KeyEvent(keyCode, scanCode, modifiers));
+        boolean ret2 = super.keyReleased(new KeyEvent(keyCode, scanCode, modifiers/*? if >=26.4 {*//*, false *//*?}*/));
         //?} else {
         /*boolean ret2 = super.keyReleased(keyCode, scanCode, modifiers);
         *///?}

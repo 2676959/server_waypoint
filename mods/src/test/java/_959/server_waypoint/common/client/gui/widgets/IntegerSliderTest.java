@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Before 1.21.5, vanilla offers every click to every child, so a slider that a scrolled
  * {@link SettingsListWidget} hides must ignore input itself.
  */
+//? if >=26.4
+/*@org.junit.jupiter.api.extension.ExtendWith(_959.server_waypoint.common.client.gui.MouseInputExtension.class)*/
 class IntegerSliderTest {
     @Test
     void scaledSettingsRowAlignsLabelWithSliderNumberText() {
@@ -109,7 +111,7 @@ class IntegerSliderTest {
         IntegerSlider slider = new IntegerSlider(0, 0, 100, field, value -> {
         });
         slider.active = true;
-        slider.visible = visible;
+        WidgetVisibility.setVisible(slider, visible);
         return slider;
     }
 

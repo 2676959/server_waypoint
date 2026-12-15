@@ -30,6 +30,15 @@ public abstract class ShiftableClickableWidget extends AbstractWidget implements
         super(x, y, width, height, message);
     }
 
+    //? if >=26.4 {
+    /*@Override
+    protected final void extractWidgetRenderState(GuiGraphicsExtractor context) {
+        extractWidgetRenderState(context, context.mouseX(), context.mouseY(), context.partialTicks());
+    }
+
+    public abstract void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks);
+    *///?}
+
     //? if <= 1.20.1 {
     /*public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         return super.mouseScrolled(mouseX, mouseY, verticalAmount);

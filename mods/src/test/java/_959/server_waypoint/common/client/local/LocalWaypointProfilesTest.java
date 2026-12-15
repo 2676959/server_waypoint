@@ -32,6 +32,29 @@ class LocalWaypointProfilesTest {
     }
 
     @Test
+    void aJoinWithoutABiomeSeedHasItsOwnPersistentBinding() throws Exception {
+        var collections = collections();
+        var profiles = new LocalWaypointProfiles(root, collections);
+        var zero = fingerprint(0);
+        var unseeded = new LocalWaypointFingerprint(null, zero.dimension(), zero.dimensions(),
+                zero.dimensionType(), zero.flat());
+        profiles.joinMultiplayer(account, "proxy", zero);
+        UUID first = profiles.active().id();
+        profiles.rememberFingerprint(first);
+
+        profiles.joinMultiplayer(account, "proxy", unseeded);
+        assertFalse(collections.ready(ClientWaypointSource.LOCAL));
+        UUID second = profiles.create("Second").id();
+        profiles.rememberFingerprint(second);
+
+        profiles.joinMultiplayer(account, "proxy", zero);
+        assertEquals(first, profiles.active().id());
+        profiles.joinMultiplayer(account, "proxy", unseeded);
+        assertEquals(second, profiles.active().id());
+        assertEquals(LocalWaypointProfiles.ActiveReason.FINGERPRINT, profiles.activeReason());
+    }
+
+    @Test
     void rebindingTheSameWorldMovesItsBindingAndLeavesBothProfiles() throws Exception {
         var collections = collections();
         var profiles = new LocalWaypointProfiles(root, collections);

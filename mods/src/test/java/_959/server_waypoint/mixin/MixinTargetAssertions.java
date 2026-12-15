@@ -148,12 +148,30 @@ public final class MixinTargetAssertions {
         return values;
     }
 
-    /** Checks one {@code @At}; returns whether it named an INVOKE or FIELD point that was checked. */
+    /** Checks one required {@code @At} and counts the injection points this helper understands. */
     private static boolean checkAt(String where, ClassNode target, List<MethodNode> methods,
                                    Map<String, Object> at, boolean required) {
         String kind = (String) at.get("value");
         String reference = (String) at.get("target");
-        if (!required || reference == null) {
+        if (!required) {
+            return false;
+        }
+        if ("HEAD".equals(kind)) {
+            assertTrue(methods.stream().anyMatch(method -> method.instructions.size() > 0),
+                    where + ": " + target.name + " has no method body");
+            return true;
+        }
+        if ("RETURN".equals(kind)) {
+            for (MethodNode method : methods) {
+                for (AbstractInsnNode instruction : method.instructions) {
+                    if (instruction.getOpcode() >= Opcodes.IRETURN && instruction.getOpcode() <= Opcodes.RETURN) {
+                        return true;
+                    }
+                }
+            }
+            fail(where + ": " + target.name + " has no return instruction");
+        }
+        if (reference == null) {
             return false;
         }
         // A bare name also matches synthetic bridge overloads, so one overload per reference must match.

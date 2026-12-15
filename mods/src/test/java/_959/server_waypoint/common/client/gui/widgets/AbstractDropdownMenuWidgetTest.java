@@ -84,7 +84,7 @@ class AbstractDropdownMenuWidgetTest {
         dropdown.active = false;
         assertFalse(dropdown.isMouseOver(centerX(first), centerY(first)));
         dropdown.active = true;
-        dropdown.visible = false;
+        WidgetVisibility.setVisible(dropdown, false);
         assertFalse(dropdown.isMouseOver(centerX(first), centerY(first)));
     }
 
@@ -117,7 +117,7 @@ class AbstractDropdownMenuWidgetTest {
         dropdown.active = false;
         assertFalse(dropdown.isMouseOverPopup(15, 10));
         dropdown.active = true;
-        dropdown.visible = false;
+        WidgetVisibility.setVisible(dropdown, false);
         assertFalse(dropdown.isMouseOverPopup(15, 10));
     }
 
@@ -191,7 +191,7 @@ class AbstractDropdownMenuWidgetTest {
         assertFalse(dropdown.mouseClicked(18, 28, InputConstants.MOUSE_BUTTON_RIGHT));
         assertFalse(dropdown.mouseClicked(centerX(item), centerY(item), InputConstants.MOUSE_BUTTON_LEFT));
         dropdown.setExpanded(true);
-        item.visible = false;
+        WidgetVisibility.setVisible(item, false);
         assertFalse(dropdown.isMouseOver(centerX(item), centerY(item)));
         assertFalse(dropdown.mouseClicked(centerX(item), centerY(item), InputConstants.MOUSE_BUTTON_LEFT));
         assertEquals(0, selections.get());
@@ -409,7 +409,7 @@ class AbstractDropdownMenuWidgetTest {
         TestMenuItem hidden = dropdown.addItem(16, 16, () -> {
         });
         dropdown.selectedMenuItemIndex = 1;
-        hidden.visible = false;
+        WidgetVisibility.setVisible(hidden, false);
 
         assertEquals(1, dropdown.getPopupItemCount());
     }

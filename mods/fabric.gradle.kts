@@ -35,7 +35,9 @@ stonecutter {
     swaps["render_method_swap"] = if (usesTwentySixApi) "extractRenderState" else "render"
     swaps["payload_s2c_registry_swap"] = if (usesTwentySixApi) "clientboundPlay" else "playS2C"
     swaps["payload_c2s_registry_swap"] = if (usesTwentySixApi) "serverboundPlay" else "playC2S"
-    swaps["resource_location_type_swap"] = if (usesResourceLocation) "ResourceLocation" else "Identifier"
+    val resourceLocationType = if (usesResourceLocation) "ResourceLocation" else "Identifier"
+    swaps["resource_location_type_swap"] = resourceLocationType
+    swaps["dimension_argument_type_swap"] = if (eval(current.version, ">=26.4")) "ResourceKey<Level>" else resourceLocationType
     swaps["mouseScrolled_swap"] = when {
         eval(current.version, "<=1.20.1") -> "mouseScrolled($1, $2, $3)"
         else -> "mouseScrolled($1, $2, $3, $4)"
@@ -288,6 +290,7 @@ tasks.processResources {
     val uncompiledMixins = buildSet<String> {
         if (!project.hasProperty("voxelmap_fabric")) add("VoxelMapWorldIdMixin")
         if (stonecutter.eval(stonecutter.current.version, "<1.20.5")) add("CustomDataAccessor")
+        addAll(listOf("CommandBoxMixin", "ParseContextMixin"))
         if (stonecutter.eval(stonecutter.current.version, "<1.21.6")) {
             addAll(listOf("GuiItemRenderStateMixin", "GuiRendererItemAlphaMixin", "OversizedWaypointItemAlphaMixin"))
         }

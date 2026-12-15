@@ -63,7 +63,7 @@ class TeleportCommandStyleTest {
         Component list = (Component) contents.getArgs()[0];
         assertEquals("{dimension} {x} {y} {z} {yaw}", list.getString());
         List<Integer> colors = new ArrayList<>();
-        list.visit((style, text) -> {
+        list./*? if >=26.4 {*//*visitWithoutResult*//*?} else {*/visit/*?}*/((style, text) -> {
             if (text.startsWith("{")) colors.add(style.getColor().getValue());
             return Optional.empty();
         }, Style.EMPTY);

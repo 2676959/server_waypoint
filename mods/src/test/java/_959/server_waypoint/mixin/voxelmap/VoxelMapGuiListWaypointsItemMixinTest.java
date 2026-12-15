@@ -6,7 +6,9 @@ package _959.server_waypoint.mixin.voxelmap;
 import _959.server_waypoint.common.client.gui.render.WidgetTextures;
 import _959.server_waypoint.common.util.SyncedWaypointName;
 import java.lang.reflect.Method;
-//? if >=26.3 {
+//? if >=26.4 {
+/*import net.minecraft.client.gui.GuiPipeline;
+*///?} elif >=26.3 {
 /*import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 *///?} elif >=1.21.6 {
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -90,7 +92,9 @@ class VoxelMapGuiListWaypointsItemMixinTest {
 
     private static final class Entry extends VoxelMapGuiListWaypointsItemMixin {
         @Override
-        //? if >=26 {
+        //? if >=26.4 {
+        /*public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
+        *///?} elif >=26 {
         public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float delta) {
         //?} elif >=1.21.9 {
         /*public void renderContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float delta) {
@@ -133,7 +137,7 @@ class VoxelMapGuiListWaypointsItemMixinTest {
 
         @Override
         //? if >=1.21.6 {
-        public void blit(RenderPipeline pipeline,
+        public void blit(/*? if >=26.4 {*//* GuiPipeline *//*?} else {*/ RenderPipeline /*?}*/ pipeline,
                 //$ resource_location_type_swap
                 Identifier
                 texture, int x, int y, float u, float v,

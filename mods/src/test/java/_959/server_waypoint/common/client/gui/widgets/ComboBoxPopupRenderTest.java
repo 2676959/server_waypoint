@@ -2,6 +2,8 @@
 //? if >=26 {
 package _959.server_waypoint.common.client.gui.widgets;
 
+//? if >=26.4
+/*import _959.server_waypoint.common.client.gui.MouseInputExtension;*/
 import _959.server_waypoint.common.client.gui.TestFont;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow;
 import _959.server_waypoint.common.client.gui.render.WidgetThemeManager;
@@ -21,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+//? if >=26.4
+/*@org.junit.jupiter.api.extension.ExtendWith(MouseInputExtension.class)*/
 class ComboBoxPopupRenderTest {
     @AfterEach
     void resetTheme() {
@@ -36,6 +40,8 @@ class ComboBoxPopupRenderTest {
         int x = row.getX();
         int y = row.getY();
 
+        //? if >=26.4
+        /*MouseInputExtension.pointer(graphics, x + 10, y + 4);*/
         combo.renderPopup(graphics, x + 10, y + 4, 0);
 
         assertEquals(0xFFFFFFFF, graphics.colorAt(x + 10, y), "upper edge");
@@ -53,6 +59,8 @@ class ComboBoxPopupRenderTest {
         ComboBoxWidget combo = combo(LayoutFlow.Direction.FORWARD);
         RecordingGraphics graphics = RecordingGraphics.create();
 
+        //? if >=26.4
+        /*MouseInputExtension.pointer(graphics, 65, 33);*/
         combo.renderPopup(graphics, 65, 33, 0);
 
         assertFalse(combo.getMenuItems().get(0).isHovered());
@@ -66,6 +74,8 @@ class ComboBoxPopupRenderTest {
         row.setFocused(true);
         RecordingGraphics graphics = RecordingGraphics.create();
 
+        //? if >=26.4
+        /*MouseInputExtension.pointer(graphics, -100, -100);*/
         combo.renderPopup(graphics, -100, -100, 0);
 
         assertEquals(0xFFFFFFFF, graphics.colorAt(18, 29));
@@ -78,6 +88,8 @@ class ComboBoxPopupRenderTest {
         combo.setMaxPopupHeight(100);
         RecordingGraphics graphics = RecordingGraphics.create();
 
+        //? if >=26.4
+        /*MouseInputExtension.pointer(graphics, 65, 33);*/
         combo.renderPopup(graphics, 65, 33, 0);
 
         assertTrue(combo.getMenuItems().get(0).isHovered());
@@ -104,6 +116,13 @@ class ComboBoxPopupRenderTest {
     private static final class RecordingGraphics extends GuiGraphicsExtractor {
         private List<Fill> fills;
         private Matrix3x2fStack matrices;
+
+        //? if >=26.4 {
+        /*@Override
+        public float partialTicks() {
+            return 0;
+        }
+        *///?}
 
         private RecordingGraphics() {
             super(null, null, 0, 0);

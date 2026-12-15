@@ -198,7 +198,12 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
             public boolean allowed(ClientWaypointSource source, ClientWaypointAccess.Action action) {
                 var connection = mc.getConnection();
                 if (connection == null) return false;
+                //? if >=26.4 {
+                /*var root = connection.commandSuggestions().parse("", connection.getSuggestionsProvider())
+                        .parseResults().getContext().getRootNode().getChild("wp");
+                *///?} else {
                 var root = connection.getCommands().getRoot().getChild("wp");
+                //?}
                 if (root != null && source == ClientWaypointSource.PRIVATE) root = root.getChild("private");
                 String name = switch (action) {
                     case READ -> "list";

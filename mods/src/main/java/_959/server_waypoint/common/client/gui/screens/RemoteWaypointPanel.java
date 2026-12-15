@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import static _959.server_waypoint.common.client.gui.render.WidgetThemeColors.getIconColor;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -98,7 +99,7 @@ final class RemoteWaypointPanel {
     }
 
     private void updateTeleportAction() {
-        teleportButton.active = teleportButton.visible && isSessionCurrent()
+        teleportButton.active = WidgetVisibility.isVisible(teleportButton) && isSessionCurrent()
                 && RemoteBrowserModel.prepare(catalogs, selected) != null;
         String tooltip = failure != null ? failure
                 : teleportButton.active ? "waypoint.remote.gui.feedback" : "waypoint.remote.gui.teleport_hint";
@@ -106,9 +107,9 @@ final class RemoteWaypointPanel {
     }
 
     void setVisible(boolean visible) {
-        tree.visible = tree.active = visible;
-        details.visible = details.active = visible;
-        teleportButton.visible = visible;
+        WidgetVisibility.setVisibleAndActive(tree, visible);
+        WidgetVisibility.setVisibleAndActive(details, visible);
+        WidgetVisibility.setVisible(teleportButton, visible);
         updateTeleportAction();
     }
 
@@ -197,19 +198,10 @@ final class RemoteWaypointPanel {
     }
 
     void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        if (!tree.visible) return;
-        tree.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        details.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        teleportButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        if (!WidgetVisibility.isVisible(tree)) return;
+        DrawContextHelper.render(tree, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(details, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(teleportButton, context, mouseX, mouseY, deltaTicks);
         tree.scheduleHoveredTooltip(mouseX, mouseY);
     }
 
@@ -254,10 +246,7 @@ final class RemoteWaypointPanel {
             if (emptyMessage.getWidth() != availableWidth) {
                 emptyMessage.setMaxWidth(availableWidth);
             }
-            emptyMessage.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(emptyMessage, context, mouseX, mouseY, deltaTicks);
         }
         @Override
         protected void renderEntry(GuiGraphicsExtractor context, TreeEntry<RemoteBrowserModel.Node> entry,

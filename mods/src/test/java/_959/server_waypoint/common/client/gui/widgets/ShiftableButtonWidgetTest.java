@@ -48,7 +48,7 @@ class ShiftableButtonWidgetTest {
     @Test
     void hiddenButtonIgnoresActivationKeys() {
         ButtonProbe probe = new ButtonProbe();
-        probe.button.visible = false;
+        WidgetVisibility.setVisible(probe.button, false);
 
         assertFalse(probe.button.keyPressed(InputConstants.KEY_SPACE, 0, 0));
         assertEquals(0, probe.presses.get());
@@ -69,8 +69,8 @@ class ShiftableButtonWidgetTest {
     void keyEventReachesTheSameActivation() {
         ButtonProbe probe = new ButtonProbe();
 
-        assertTrue(probe.button.keyPressed(new KeyEvent(InputConstants.KEY_NUMPADENTER, 0, 0)));
-        assertFalse(probe.button.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+        assertTrue(probe.button.keyPressed(new KeyEvent(InputConstants.KEY_NUMPADENTER, 0, 0/*? if >=26.4 {*//*, false *//*?}*/)));
+        assertFalse(probe.button.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0/*? if >=26.4 {*//*, false *//*?}*/)));
         assertEquals(1, probe.presses.get());
     }
     //?}

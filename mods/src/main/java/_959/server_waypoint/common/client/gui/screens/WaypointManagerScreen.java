@@ -2,6 +2,7 @@
 //~ resource_location_import
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.ClientConfig;
 import _959.server_waypoint.common.client.ClientConfig.TeleportMethod;
 import _959.server_waypoint.common.client.WaypointClientMod;
@@ -142,7 +143,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         this.footer = new WaypointManagerFooter(this.font, waypointClientMod,
                 () -> MinecraftClientHelper.setScreen(new LocalWaypointProfilesScreen(this, waypointClientMod)));
         this.copyButton = TranslucentButton.fitted(Component.translatable("waypoint.copy"), this::openCopyScreen);
-        this.copyButton.visible = false;
+        WidgetVisibility.setVisible(this.copyButton, false);
         this.remotePanel = new RemoteWaypointPanel(waypointClientMod, this.font, this::onTeleportCommandSubmitted);
         this.statusMessage = new ScalableText(0, 0, Component.empty(), WidgetThemeVariable.TEXT_PRIMARY, this.font);
         this.serverScopeToggle = new IconToggleButton(
@@ -457,9 +458,9 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
 
         int waypointListHeight = this.layoutGeometry.waypointListHeight(searchField.getVisualHeight());
         boolean middleVisible = waypointListHeight >= MIN_WAYPOINT_LIST_HEIGHT;
-        searchField.visible = middleVisible;
+        WidgetVisibility.setVisible(searchField, middleVisible);
         searchField.active = middleVisible;
-        waypointListWidget.visible = middleVisible;
+        WidgetVisibility.setVisible(waypointListWidget, middleVisible);
         waypointListWidget.active = middleVisible;
         waypointListWidget.setVisualWidth(this.layoutGeometry.middlePartWidth());
         waypointListWidget.setVisualHeight(Math.max(MIN_WAYPOINT_LIST_HEIGHT, waypointListHeight));
@@ -469,7 +470,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
                 this.layoutGeometry.contentHeight()
         );
 
-        waypointDetailsWidget.visible = true;
+        WidgetVisibility.setVisible(waypointDetailsWidget, true);
         waypointDetailsWidget.active = true;
         waypointDetailsWidget.setDimensions(
                 this.layoutGeometry.detailsContentWidth(),
@@ -502,16 +503,16 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
             controls.get(index).setPosition(layoutGeometry.controlX(), sidebar.controlY(index));
         }
         setControlVisibility(sidebar.controlsVisible());
-        dimensionListWidget.visible = dimensionListWidget.active = sidebar.dimensionVisible();
+        WidgetVisibility.setVisibleAndActive(dimensionListWidget, sidebar.dimensionVisible());
         dimensionListWidget.setVisualHeight(Math.max(MIN_DIMENSION_LIST_HEIGHT, sidebar.dimensionHeight()));
         dimensionListWidget.setPosition(layoutGeometry.leftX(), sidebar.dimensionY());
-        serverListWidget.visible = serverListWidget.active = sidebar.serverVisible();
+        WidgetVisibility.setVisibleAndActive(serverListWidget, sidebar.serverVisible());
         serverListWidget.setVisualHeight(Math.max(MIN_DIMENSION_LIST_HEIGHT, sidebar.serverHeight()));
         serverListWidget.setPosition(layoutGeometry.leftX(), sidebar.serverY());
         selectorSeparator.setPosition(layoutGeometry.leftX(), sidebar.railSeparatorY());
         selectorSeparator.setVisible(sidebar.dimensionVisible() && sidebar.serverVisible());
         serverControlSeparator.setPosition(layoutGeometry.leftX(), sidebar.controlSeparatorY());
-        serverControlSeparator.setVisible(sidebar.serverVisible() && serverScopeToggle.visible);
+        serverControlSeparator.setVisible(sidebar.serverVisible() && WidgetVisibility.isVisible(serverScopeToggle));
     }
 
     /** Sidebar controls in top-to-bottom order; hidden controls are left out and release their slots. */
@@ -672,7 +673,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         }
         this.showingRemote = false;
         this.serverScopeToggle.setState(false);
-        this.distanceSortItem.visible = this.distanceSortItem.active = true;
+        WidgetVisibility.setVisibleAndActive(this.distanceSortItem, true);
         List<String> localDimensions = this.getDisplayedDimensionNames();
         dimensionListWidget.updateDimensionNames(localDimensions);
         dimensionListWidget.setDimensionName(resolveSelectedDimension(
@@ -854,7 +855,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     private void setShowAllDimensions(boolean showAllDimensions) {
         waypointListWidget.setShowAllDimensions(showAllDimensions);
         if (showingRemote) refreshRemoteScope();
-        dimensionListWidget.active = resolveDimensionListActive(dimensionListWidget.visible);
+        dimensionListWidget.active = resolveDimensionListActive(WidgetVisibility.isVisible(dimensionListWidget));
         persistManagerState();
     }
 
@@ -941,11 +942,11 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         if (waypointListWidget == null || builtState != ManagerViewState.READY) return;
         var access = waypointClientMod.access();
         var destination = defaultDestination();
-        addWaypointButton.active = addWaypointButton.visible && destination != null && access.allowed(destination, ClientWaypointAccess.Action.ADD);
+        addWaypointButton.active = WidgetVisibility.isVisible(addWaypointButton) && destination != null && access.allowed(destination, ClientWaypointAccess.Action.ADD);
         var selected = waypointListWidget.selectedWaypoint();
         boolean copyVisible = !showingRemote && selected != null;
-        if (copyButton.visible != copyVisible) {
-            copyButton.visible = copyVisible;
+        if (WidgetVisibility.isVisible(copyButton) != copyVisible) {
+            WidgetVisibility.setVisible(copyButton, copyVisible);
             layoutDetails();
         }
         copyButton.active = copyVisible && access.allowed(selected.identity(), ClientWaypointAccess.Action.READ);
@@ -964,7 +965,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
 
     /** The height the Copy button takes at the bottom of the details panel, 0 while it's hidden. */
     private int detailsFooterHeight() {
-        return copyButton.visible ? copyButton.getVisualHeight() : 0;
+        return WidgetVisibility.isVisible(copyButton) ? copyButton.getVisualHeight() : 0;
     }
 
     private static void syncSelectedDimension(String dimensionName) {
@@ -975,10 +976,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     protected void renderScreenContents
             (GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         if (this.builtState != ManagerViewState.READY) {
-            this.statusMessage.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, delta);
+            DrawContextHelper.render(this.statusMessage, context, mouseX, mouseY, delta);
             this.footer.render(context, mouseX, mouseY, delta);
             return;
         }
@@ -995,18 +993,9 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
                 this.layoutGeometry.middlePanelWidth(),
                 this.layoutGeometry.panelHeight()
         );
-        searchField.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        addWaypointButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        waypointListWidget.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(searchField, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(addWaypointButton, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(waypointListWidget, context, beneathPopupMouseX, beneathPopupMouseY, delta);
         this.renderPanel(
                 context,
                 this.layoutGeometry.detailsPanelX(),
@@ -1014,14 +1003,8 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
                 this.layoutGeometry.detailsPanelWidth(),
                 this.layoutGeometry.panelHeight()
         );
-        waypointDetailsWidget.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        copyButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(waypointDetailsWidget, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(copyButton, context, beneathPopupMouseX, beneathPopupMouseY, delta);
         if (showingRemote) remotePanel.render(context, beneathPopupMouseX, beneathPopupMouseY, delta);
         this.renderPanel(
                 context,
@@ -1030,47 +1013,17 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
                 this.layoutGeometry.leftPanelWidth(),
                 this.layoutGeometry.panelHeight()
         );
-        dimensionListWidget.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        serverListWidget.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        selectorSeparator.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        serverControlSeparator.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        serverScopeToggle.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        groupModeToggle.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        sortOrderToggle.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        sortingModeDropdown.
-        //$ render_method_swap
-        extractRenderState
-                (context, sortingModeDropdown.isExpanded() ? mouseX : beneathPopupMouseX,
+        DrawContextHelper.render(dimensionListWidget, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(serverListWidget, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(selectorSeparator, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(serverControlSeparator, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(serverScopeToggle, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(groupModeToggle, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(sortOrderToggle, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(sortingModeDropdown, context, sortingModeDropdown.isExpanded() ? mouseX : beneathPopupMouseX,
                         sortingModeDropdown.isExpanded() ? mouseY : beneathPopupMouseY, delta);
-        allDimensionsToggle.
-        //$ render_method_swap
-        extractRenderState
-                (context, beneathPopupMouseX, beneathPopupMouseY, delta);
-        collectionDropdown.
-        //$ render_method_swap
-        extractRenderState
-                (context, collectionDropdown.isExpanded() ? mouseX : beneathPopupMouseX,
+        DrawContextHelper.render(allDimensionsToggle, context, beneathPopupMouseX, beneathPopupMouseY, delta);
+        DrawContextHelper.render(collectionDropdown, context, collectionDropdown.isExpanded() ? mouseX : beneathPopupMouseX,
                         collectionDropdown.isExpanded() ? mouseY : beneathPopupMouseY, delta);
         nextLayer(context);
         searchField.renderSuggestions(context, beneathPopupMouseX, beneathPopupMouseY);
@@ -1125,7 +1078,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         if (remote && waypointListWidget.getSortMode() == WaypointSorting.SortMode.DISTANCE) {
             setSortMode(WaypointSorting.SortMode.NAME);
         }
-        this.distanceSortItem.visible = this.distanceSortItem.active = !remote;
+        WidgetVisibility.setVisibleAndActive(this.distanceSortItem, !remote);
         sortingModeDropdown.setPopupXOffset(this.layoutGeometry.dropdownXOffset(
                 sortingModeDropdown.getPopupItemCount()
         ));
@@ -1143,12 +1096,12 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
 
     private void updatePanelVisibility() {
         boolean visible = layoutGeometry.waypointListHeight(searchField.getVisualHeight()) >= MIN_WAYPOINT_LIST_HEIGHT;
-        waypointListWidget.visible = waypointListWidget.active = visible && !showingRemote;
-        waypointDetailsWidget.visible = waypointDetailsWidget.active = !showingRemote;
-        dimensionListWidget.active = dimensionListWidget.visible;
-        allDimensionsToggle.active = allDimensionsToggle.visible;
-        addWaypointButton.visible = visible && !showingRemote;
-        searchField.setVisualWidth(layoutGeometry.searchFieldWidth(searchField.getVisualHeight(), addWaypointButton.visible));
+        WidgetVisibility.setVisibleAndActive(waypointListWidget, visible && !showingRemote);
+        WidgetVisibility.setVisibleAndActive(waypointDetailsWidget, !showingRemote);
+        dimensionListWidget.active = WidgetVisibility.isVisible(dimensionListWidget);
+        allDimensionsToggle.active = WidgetVisibility.isVisible(allDimensionsToggle);
+        WidgetVisibility.setVisible(addWaypointButton, visible && !showingRemote);
+        searchField.setVisualWidth(layoutGeometry.searchFieldWidth(searchField.getVisualHeight(), WidgetVisibility.isVisible(addWaypointButton)));
         refreshCollectionControls();
         remotePanel.layout(layoutGeometry.middleX(), layoutGeometry.contentY() + searchField.getVisualHeight() + SEARCH_GAP,
                 layoutGeometry.middlePartWidth(), Math.max(1, layoutGeometry.waypointListHeight(searchField.getVisualHeight())),
@@ -1167,7 +1120,7 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
         allDimensionsToggle.setState(waypointListWidget.isShowingAllDimensions());
         groupModeToggle.setState(groupByLists);
         sortOrderToggle.setState(reversed);
-        sortOrderToggle.active = sortOrderToggle.visible
+        sortOrderToggle.active = WidgetVisibility.isVisible(sortOrderToggle)
                 && activeMode != WaypointSorting.SortMode.DEFAULT;
 
         int sortIndex = switch (activeMode) {
@@ -1288,20 +1241,20 @@ public class WaypointManagerScreen extends MovementAllowedScreen {
     }
 
     private void setControlVisibility(boolean visible) {
-        collectionDropdown.visible = collectionDropdown.active = visible && !showingRemote;
+        WidgetVisibility.setVisibleAndActive(collectionDropdown, visible && !showingRemote);
         boolean scopeVisible = visible && isScopeToggleAvailable();
         if (!scopeVisible && getFocused() == serverScopeToggle) {
             setFocused(null);
         }
-        serverScopeToggle.visible = serverScopeToggle.active = scopeVisible;
-        groupModeToggle.visible = visible;
+        WidgetVisibility.setVisibleAndActive(serverScopeToggle, scopeVisible);
+        WidgetVisibility.setVisible(groupModeToggle, visible);
         groupModeToggle.active = visible;
-        sortOrderToggle.visible = visible;
+        WidgetVisibility.setVisible(sortOrderToggle, visible);
         sortOrderToggle.active = visible
                 && waypointListWidget.getSortMode() != WaypointSorting.SortMode.DEFAULT;
-        sortingModeDropdown.visible = visible;
+        WidgetVisibility.setVisible(sortingModeDropdown, visible);
         sortingModeDropdown.active = visible;
-        allDimensionsToggle.visible = visible;
+        WidgetVisibility.setVisible(allDimensionsToggle, visible);
         allDimensionsToggle.active = visible;
         if (!visible) {
             closeOpenDropdownMenus();

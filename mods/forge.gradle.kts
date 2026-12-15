@@ -130,7 +130,9 @@ stonecutter {
     swaps["render_method_swap"] = if (usesTwentySixApi) "extractRenderState" else "render"
     swaps["payload_s2c_registry_swap"] = if (usesTwentySixApi) "clientboundPlay" else "playS2C"
     swaps["payload_c2s_registry_swap"] = if (usesTwentySixApi) "serverboundPlay" else "playC2S"
-    swaps["resource_location_type_swap"] = if (usesResourceLocation) "ResourceLocation" else "Identifier"
+    val resourceLocationType = if (usesResourceLocation) "ResourceLocation" else "Identifier"
+    swaps["resource_location_type_swap"] = resourceLocationType
+    swaps["dimension_argument_type_swap"] = if (eval(current.version, ">=26.4")) "ResourceKey<Level>" else resourceLocationType
     swaps["mouseScrolled_swap"] = when {
         eval(current.version, "<=1.20.1") -> "mouseScrolled($1, $2, $3)"
         else -> "mouseScrolled($1, $2, $3, $4)"
@@ -380,6 +382,7 @@ tasks.processResources {
     val uncompiledMixins = buildSet<String> {
         if (!voxelmapSupported) add("VoxelMapWorldIdMixin")
         if (stonecutter.eval(stonecutter.current.version, "<1.20.5")) add("CustomDataAccessor")
+        if (stonecutter.eval(stonecutter.current.version, "<26.4")) addAll(listOf("CommandBoxMixin", "ParseContextMixin"))
         if (stonecutter.eval(stonecutter.current.version, "<1.21.6")) {
             addAll(listOf("GuiItemRenderStateMixin", "GuiRendererItemAlphaMixin", "OversizedWaypointItemAlphaMixin"))
         }
@@ -408,6 +411,11 @@ tasks.withType<JavaCompile>().configureEach {
             "-AoutRefMapFile=${layout.buildDirectory.file("sourceSets/main/$mixinRefmap").get().asFile.absolutePath}",
             "-AMSG_NO_OBFDATA_FOR_TARGET=warning",
         )
+        // Forge 26.4 runs Mixin 0.8.7 with interface injectors enabled. The
+        // annotation processor still rejects the ParseContext factory hooks.
+        if (stonecutter.eval(minecraftVersion, ">=26.4")) {
+            mixinCompilerArgs.add("-AMSG_INJECTOR_IN_INTERFACE=warning")
+        }
         if (needsSrgReobf) {
             dependsOn(unpackMixinMappings!!)
             outputs.file(generatedMixinMappings)

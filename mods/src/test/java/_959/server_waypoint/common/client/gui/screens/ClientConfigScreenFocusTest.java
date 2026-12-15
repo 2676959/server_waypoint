@@ -1,5 +1,6 @@
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
 import _959.server_waypoint.common.client.gui.TestFont;
 import _959.server_waypoint.common.client.gui.widgets.IconButton;
 import _959.server_waypoint.common.client.gui.widgets.SettingsListWidget;
@@ -45,11 +46,11 @@ class ClientConfigScreenFocusTest {
         // As when closing a dialog focuses the Sync button that opened it, after a longer status
         // made the list shorter.
         screen.setFocused(buttons[3]);
-        assertFalse(buttons[3].visible);
+        assertFalse(WidgetVisibility.isVisible(buttons[3]));
 
         ClientConfigScreen.keepFocusVisible(screen, list);
 
-        assertTrue(buttons[3].visible);
+        assertTrue(WidgetVisibility.isVisible(buttons[3]));
         assertSame(buttons[3], screen.getFocused());
     }
 

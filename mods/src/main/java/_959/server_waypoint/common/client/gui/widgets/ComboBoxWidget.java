@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow;
 import _959.server_waypoint.common.client.gui.layout.VerticalAlignment;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -340,10 +341,7 @@ public class ComboBoxWidget extends AbstractDropdownMenuWidget implements Vertic
     protected void renderDropdownControl(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         this.renderTextChoiceSurface(context, this, false);
         this.input.active = this.active;
-        this.input.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.input, context, mouseX, mouseY, deltaTicks);
         this.renderDropdownArrow(context, this.arrow, TEXT_INSET, mouseX, mouseY, deltaTicks);
     }
 
@@ -352,10 +350,7 @@ public class ComboBoxWidget extends AbstractDropdownMenuWidget implements Vertic
         text.setPosition(x, y + TEXT_INSET);
         // Keep a fixed-height control; ScalableText owns text drawing, the control clips long values.
         context.enableScissor(x, y + 1, x + width, y + height - 1);
-        text.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(text, context, mouseX, mouseY, deltaTicks);
         context.disableScissor();
     }
 

@@ -46,7 +46,7 @@ class ComboBoxPreviewTest {
         combo.active = false;
         assertNull(combo.getHoveredValue(20, 33));
         combo.active = true;
-        combo.visible = false;
+        WidgetVisibility.setVisible(combo, false);
         assertNull(combo.getHoveredValue(20, 33));
     }
 

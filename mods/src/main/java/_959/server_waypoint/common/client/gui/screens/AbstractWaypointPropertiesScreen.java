@@ -1,6 +1,8 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.WaypointClientMod;
 import _959.server_waypoint.common.client.ClientWaypointAccess;
 import _959.server_waypoint.common.client.ClientWaypointSelection;
@@ -243,7 +245,7 @@ public abstract class AbstractWaypointPropertiesScreen extends MovementAllowedSc
         this.iconPicker = new WaypointIconPicker(174, ignored -> this.onFormEdited());
         this.titleText = new ScalableText(0, 0, title, TITLE_SCALE, TEXT_PRIMARY, font);
         this.statusText = new ScalableText(0, 0, Component.empty(), 1.0F, TEXT_MUTED, MIN_STATUS_WIDTH, font);
-        this.swatchWidget.visible = false;
+        WidgetVisibility.setVisible(this.swatchWidget, false);
 
         this.nameEditBox.setMaxLength(65_535);
         this.displayNameEditBox.setMaxLength(MAX_NAME_LENGTH);
@@ -726,7 +728,7 @@ public abstract class AbstractWaypointPropertiesScreen extends MovementAllowedSc
         }
         FormattedText head = font.substrByWidth(text, Math.max(0, width - font.width(ELLIPSIS)));
         MutableComponent cut = Component.empty();
-        head.visit((style, contents) -> {
+        head./*? if >=26.4 {*//*visitWithoutResult*//*?} else {*/visit/*?}*/((style, contents) -> {
             cut.append(Component.literal(contents).withStyle(style));
             return Optional.empty();
         }, Style.EMPTY);
@@ -743,7 +745,7 @@ public abstract class AbstractWaypointPropertiesScreen extends MovementAllowedSc
         if (!this.formReady) {
             return;
         }
-        boolean modal = this.swatchWidget.visible;
+        boolean modal = WidgetVisibility.isVisible(this.swatchWidget);
         Component pending = this.pendingMessage();
         boolean locked = modal || pending != null;
         WaypointFormCheck.Problem problem = WaypointFormCheck.firstProblem(this.checkInput(), this.data);
@@ -862,14 +864,14 @@ public abstract class AbstractWaypointPropertiesScreen extends MovementAllowedSc
     // ------------------------------------------------------------------ the color picker
 
     private void openSwatch() {
-        this.swatchWidget.visible = true;
+        WidgetVisibility.setVisible(this.swatchWidget, true);
         this.swatchWidget.setColor(this.colorPickerButton.getColor());
         this.refreshControlStates();
         this.setFocused(this.swatchWidget);
     }
 
     protected void closeSwatch() {
-        this.swatchWidget.visible = false;
+        WidgetVisibility.setVisible(this.swatchWidget, false);
         this.refreshControlStates();
         this.setFocused(this.colorPickerButton);
     }
@@ -1091,7 +1093,7 @@ public abstract class AbstractWaypointPropertiesScreen extends MovementAllowedSc
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         GuiEventListener focused = this.getFocused();
         this.acceptMovementKeys(!(focused instanceof EditBox) && !(focused instanceof ComboBoxWidget));
-        if (keyCode == InputConstants.KEY_ESCAPE && this.swatchWidget.visible) {
+        if (keyCode == InputConstants.KEY_ESCAPE && WidgetVisibility.isVisible(this.swatchWidget)) {
             this.closeSwatch();
             return true;
         }
@@ -1175,31 +1177,22 @@ public abstract class AbstractWaypointPropertiesScreen extends MovementAllowedSc
             }
         }
         // Covered controls still calculate hover and request cursors during rendering.
-        boolean blockContentHover = this.swatchWidget.visible || this.isMouseOverPopup(mouseX, mouseY);
+        boolean blockContentHover = WidgetVisibility.isVisible(this.swatchWidget) || this.isMouseOverPopup(mouseX, mouseY);
         int contentMouseX = blockContentHover ? NO_MOUSE : mouseX;
         int contentMouseY = blockContentHover ? NO_MOUSE : mouseY;
-        int popupMouseX = this.swatchWidget.visible ? NO_MOUSE : mouseX;
-        int popupMouseY = this.swatchWidget.visible ? NO_MOUSE : mouseY;
+        int popupMouseX = WidgetVisibility.isVisible(this.swatchWidget) ? NO_MOUSE : mouseX;
+        int popupMouseY = WidgetVisibility.isVisible(this.swatchWidget) ? NO_MOUSE : mouseY;
         context.fill(layout.panelX(), layout.panelY(), layout.panelX() + layout.panelWidth(),
                 layout.panelY() + layout.panelHeight(), getColor(PANEL_BACKGROUND));
         renderOutline(context, layout.panelX(), layout.panelY(), layout.panelWidth(), layout.panelHeight(), getColor(BORDER));
         for (Renderable part : this.staticParts) {
-            part.
-            //$ render_method_swap
-            extractRenderState
-                    (context, contentMouseX, contentMouseY, delta);
+            DrawContextHelper.render(part, context, contentMouseX, contentMouseY, delta);
         }
         for (AbstractWidget widget : this.tabOrder) {
-            widget.
-            //$ render_method_swap
-            extractRenderState
-                    (context, contentMouseX, contentMouseY, delta);
+            DrawContextHelper.render(widget, context, contentMouseX, contentMouseY, delta);
         }
         if (this.hasStatus) {
-            this.statusText.
-            //$ render_method_swap
-            extractRenderState
-                    (context, contentMouseX, contentMouseY, delta);
+            DrawContextHelper.render(this.statusText, context, contentMouseX, contentMouseY, delta);
         }
         this.drawIconPreview(context, popupMouseX, popupMouseY);
         nextLayer(context);
@@ -1268,7 +1261,7 @@ public abstract class AbstractWaypointPropertiesScreen extends MovementAllowedSc
 
     /** No field tooltip shows while a popup or the color picker is open, or while a request is pending. */
     private boolean tooltipBlocked() {
-        if (this.swatchWidget.visible || this.pendingMessage() != null) {
+        if (WidgetVisibility.isVisible(this.swatchWidget) || this.pendingMessage() != null) {
             return true;
         }
         for (AbstractDropdownMenuWidget dropdown : this.dropdowns) {

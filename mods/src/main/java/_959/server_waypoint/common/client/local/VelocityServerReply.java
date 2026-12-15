@@ -17,7 +17,7 @@ public final class VelocityServerReply {
     public static @Nullable String currentRoute(Component message) {
         Set<String> current = new LinkedHashSet<>();
         Set<String> otherRoutes = new LinkedHashSet<>();
-        message.visit((style, text) -> {
+        message./*? if >=26.4 {*//*visitWithoutResult*//*?} else {*/visit/*?}*/((style, text) -> {
             if (style.getHoverEvent() != null && text.matches("[A-Za-z0-9_.-]{1,128}")) {
                 var click = style.getClickEvent();
                 if (click == null && style.getColor() != null && style.getColor().getValue() == 0x55ff55) {

@@ -5,7 +5,6 @@ import _959.server_waypoint.common.client.gui.render.WidgetTextures;
 import _959.server_waypoint.common.client.integrations.VoxelMapIconIds;
 import _959.server_waypoint.util.NamespacedId;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Items;
@@ -106,8 +105,8 @@ public final class WaypointIconPicker {
     private static boolean matches(NamespacedId id, String query) {
         if (id.namespace().equals("voxelmap")) {
             return !query.isEmpty() && (query.indexOf(':') >= 0
-                    ? SharedSuggestionProvider.matchesSubStr(query, id.toString())
-                    : SharedSuggestionProvider.matchesSubStr(query, id.namespace()));
+                    ? ResourceIdSuggestions.matches(id, query)
+                    : id.namespace().startsWith(query));
         }
         return ResourceIdSuggestions.matches(id, query);
     }

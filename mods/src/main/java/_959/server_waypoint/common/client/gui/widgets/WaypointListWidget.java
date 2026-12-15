@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -644,10 +645,7 @@ public class WaypointListWidget extends TreeViewWidget<WaypointListWidget.RowNod
         if (emptyMessage.getWidth() != availableWidth) {
             emptyMessage.setMaxWidth(availableWidth);
         }
-        emptyMessage.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(emptyMessage, context, mouseX, mouseY, deltaTicks);
     }
 
     @Override

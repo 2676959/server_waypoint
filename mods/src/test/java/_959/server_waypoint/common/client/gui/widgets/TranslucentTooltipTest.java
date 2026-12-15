@@ -117,7 +117,7 @@ class TranslucentTooltipTest {
 
         @Override
         public int width(FormattedText text) {
-            return this.width(text.getString());
+            return this.width(TestFont.plainText(text));
         }
 
         @Override
@@ -134,7 +134,7 @@ class TranslucentTooltipTest {
         public List<FormattedCharSequence> split(FormattedText text, int maxWidth) {
             this.splitCalls++;
             this.lastMaxWidth = maxWidth;
-            String characters = text.getString();
+            String characters = TestFont.plainText(text);
             if (characters.isEmpty()) {
                 return List.of();
             }

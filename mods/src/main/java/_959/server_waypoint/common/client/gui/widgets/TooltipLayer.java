@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.TooltipPlacement;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -91,10 +92,7 @@ public final class TooltipLayer {
         surface.setPosition(position.x(), position.y());
         nextTooltipLayer(context);
         try {
-            surface.
-            //$ render_method_swap
-            extractRenderState
-                    (context, NO_MOUSE, NO_MOUSE, 0.0F);
+            DrawContextHelper.render(surface, context, NO_MOUSE, NO_MOUSE, 0.0F);
         } finally {
             previousTooltipLayer(context);
         }

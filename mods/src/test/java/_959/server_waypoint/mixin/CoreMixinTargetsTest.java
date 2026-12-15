@@ -36,6 +36,21 @@ class CoreMixinTargetsTest {
     private static final String CORE_PACKAGE = "_959.server_waypoint.mixin";
     private static final String MIXIN_DESCRIPTOR = "Lorg/spongepowered/asm/mixin/Mixin;";
 
+    //? if >=26.4 && !fabric {
+    /*@Test
+    void commandPermissionsHookBothSenderFactoriesAndBothTreeChecks() throws IOException {
+        assertEquals(2, MixinTargetAssertions.assertInjectionPointsExist(ParseContextMixin.class.getName()));
+        assertEquals(2, MixinTargetAssertions.assertInjectionPointsExist(CommandBoxMixin.class.getName()));
+    }
+    *///?}
+
+    //? if >=26.2 {
+    /*@Test
+    void waypointOverlayHooksTheHudRenderCall() throws IOException {
+        assertEquals(1, MixinTargetAssertions.assertInjectionPointsExist(GameHudMixin.class.getName()));
+    }
+    *///?}
+
     @TestFactory
     List<DynamicTest> everyListedCoreMixinTargetsClassesOfThisMinecraftVersion() throws IOException {
         List<DynamicTest> tests = new ArrayList<>();

@@ -1,6 +1,8 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.ModInfo;
 import _959.server_waypoint.common.client.ClientConfig;
 import _959.server_waypoint.common.client.ClientConfig.TeleportMethod;
@@ -246,32 +248,14 @@ public class ClientConfigScreen extends MovementAllowedScreen {
                 || openDropdown != null && openDropdown.isMouseOver(mouseX, mouseY);
         int contentMouseX = suppressHover ? NO_MOUSE : mouseX;
         int contentMouseY = suppressHover ? NO_MOUSE : mouseY;
-        this.titleText.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.settingsList.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.statusText.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.resetAllButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.doneButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.titleText, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.settingsList, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.statusText, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.resetAllButton, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.doneButton, context, contentMouseX, contentMouseY, deltaTicks);
         if (this.openDialog != null) {
             nextLayer(context);
-            this.openDialog.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.openDialog, context, mouseX, mouseY, deltaTicks);
             previousLayer(context);
         } else if (openDropdown != null) {
             openDropdown.renderPopup(context, mouseX, mouseY, deltaTicks);
@@ -404,7 +388,7 @@ public class ClientConfigScreen extends MovementAllowedScreen {
     /** Whether Shift is held, which turns Tab around, read the way vanilla reads it for Tab. */
     static boolean isShiftDown(int keyCode, int scanCode, int modifiers) {
         //? if >= 1.21.9 {
-        return new KeyEvent(keyCode, scanCode, modifiers).hasShiftDown();
+        return new KeyEvent(keyCode, scanCode, modifiers/*? if >=26.4 {*//*, false *//*?}*/).hasShiftDown();
         //?} else {
         /*return Screen.hasShiftDown();
         *///?}
@@ -439,7 +423,7 @@ public class ClientConfigScreen extends MovementAllowedScreen {
             return false;
         }
         this.closeSettingDropdowns();
-        if (this.getFocused() instanceof AbstractWidget widget && !widget.visible) {
+        if (this.getFocused() instanceof AbstractWidget widget && !WidgetVisibility.isVisible(widget)) {
             this.setFocused(null);
         }
         return true;
@@ -671,7 +655,7 @@ public class ClientConfigScreen extends MovementAllowedScreen {
         this.doneButton.active = !modal;
         for (ConfirmationDialog dialog : this.dialogs()) {
             boolean open = dialog == this.openDialog;
-            dialog.visible = open;
+            WidgetVisibility.setVisible(dialog, open);
             dialog.visitWidgets(button -> button.active = open);
         }
     }
@@ -799,9 +783,9 @@ public class ClientConfigScreen extends MovementAllowedScreen {
      * when scrolling hides it.
      */
     static void keepFocusVisible(ContainerEventHandler screen, SettingsListWidget list) {
-        if (screen.getFocused() instanceof AbstractWidget widget && !widget.visible) {
+        if (screen.getFocused() instanceof AbstractWidget widget && !WidgetVisibility.isVisible(widget)) {
             list.reveal(widget);
-            if (!widget.visible) {
+            if (!WidgetVisibility.isVisible(widget)) {
                 screen.setFocused(null);
             }
         }

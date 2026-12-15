@@ -11,6 +11,7 @@
     "ArmorStandNavigationMixin",
     "CartographyTableMenuNavigationMixin",
     "CompassItemNavigationMixin",
+    "CommandBoxMixin",
     "CommandSourceStackAccessor",
     "CraftingMenuNavigationMixin",
     "CustomDataAccessor",
@@ -19,6 +20,7 @@
     "InventoryNavigationMixin",
     "ItemEntityNavigationMixin",
     "ItemFrameNavigationMixin",
+    "ParseContextMixin",
     "MapItemSavedDataAccessor"
   ],
   "client": [

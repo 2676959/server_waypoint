@@ -16,7 +16,9 @@ import net.minecraft.client.gui.components.toasts.ToastManager;
 //?} else {
 /*import net.minecraft.client.gui.components.toasts.ToastComponent;
 *///?}
-//? if >=1.21.6 {
+//? if >=26.4 {
+/*import net.minecraft.client.gui.GuiPipeline;
+*///?} elif >=1.21.6 {
 import net.minecraft.client.renderer.RenderPipelines;
 //?} elif >1.21 {
 /*import net.minecraft.client.renderer.RenderType;
@@ -109,7 +111,9 @@ final class WaypointSyncToast implements Toast {
     }
 
     private void drawToast(GuiGraphicsExtractor graphics, Font font) {
-        //? if >=1.21.6 {
+        //? if >=26.4 {
+        /*graphics.blitSprite(GuiPipeline.TEXTURED, BACKGROUND, 0, 0, this.width(), this.height());
+        *///?} elif >=1.21.6 {
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BACKGROUND, 0, 0, this.width(), this.height());
         //?} elif >1.21 {
         /*graphics.blitSprite(RenderType::guiTextured, BACKGROUND, 0, 0, this.width(), this.height());

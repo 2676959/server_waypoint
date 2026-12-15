@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+//? if >=26.4
+/*@org.junit.jupiter.api.extension.ExtendWith(_959.server_waypoint.common.client.gui.MouseInputExtension.class)*/
 class WaypointDetailsWidgetInputTest {
     @Test
     void overflowingPanelIgnoresContentClicksWithoutAccessingClientSound() {

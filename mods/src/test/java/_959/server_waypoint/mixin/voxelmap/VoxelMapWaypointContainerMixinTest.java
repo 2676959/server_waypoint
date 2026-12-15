@@ -28,6 +28,7 @@ class VoxelMapWaypointContainerMixinTest {
         var hook = Arrays.stream(VoxelMapWaypointContainerMixin.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Redirect.class))
                 .findFirst().orElseThrow().getAnnotation(Redirect.class);
+        var at = hook.at()/*? if >=26.4 {*//*[0]*//*?}*/;
         int reads = 0;
         for (var method : renderer.methods) {
             if (!method.name.equals("renderWaypoints") && !method.name.equals("renderSign")) {
@@ -41,9 +42,9 @@ class VoxelMapWaypointContainerMixinTest {
                     reads++;
                     assertTrue(Arrays.asList(hook.method()).contains(method.name),
                             "In-world waypoint names are read in " + method.name + ", outside the label hook");
-                    assertEquals("FIELD", hook.at().value());
-                    assertEquals("L" + field.owner + ";" + field.name + ":" + field.desc, hook.at().target());
-                    assertEquals(Opcodes.GETFIELD, hook.at().opcode());
+                    assertEquals("FIELD", at.value());
+                    assertEquals("L" + field.owner + ";" + field.name + ":" + field.desc, at.target());
+                    assertEquals(Opcodes.GETFIELD, at.opcode());
                 }
             }
         }

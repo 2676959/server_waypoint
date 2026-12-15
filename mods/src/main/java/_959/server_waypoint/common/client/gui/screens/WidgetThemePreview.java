@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Direction;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Orientation;
 import _959.server_waypoint.common.client.gui.layout.VisualPositioning;
@@ -32,6 +33,7 @@ import java.util.function.Consumer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import _959.server_waypoint.common.client.gui.render.GuiRenderable;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.layouts.SpacerElement;
@@ -178,11 +180,8 @@ final class WidgetThemePreview {
         Component tooltipMessage = Component.translatable("server_waypoint.theme.preview.tooltip");
         TranslucentTooltip tooltip = new TranslucentTooltip(font);
         tooltip.setMessage(tooltipMessage);
-        this.samples.put(PreviewSample.TOOLTIP, new Sample(tooltip, (context, mouseX, mouseY, delta) -> {
-            tooltip.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, delta);
+        this.samples.put(PreviewSample.TOOLTIP, new Sample(tooltip, (GuiRenderable) (context, mouseX, mouseY, delta) -> {
+            DrawContextHelper.render(tooltip, context, mouseX, mouseY, delta);
             if (this.list.active && tooltip.getVisualY() >= this.list.getY()
                     && tooltip.getVisualY() + tooltip.getVisualHeight() <= this.list.getY() + this.list.getHeight()
                     && mouseX >= tooltip.getVisualX()
@@ -311,10 +310,7 @@ final class WidgetThemePreview {
      */
     void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta,
                 @Nullable WidgetThemeVariable marked) {
-        this.list.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, delta);
+        DrawContextHelper.render(this.list, context, mouseX, mouseY, delta);
         if (marked != null) {
             this.renderMarkers(context, marked);
         }
@@ -410,7 +406,7 @@ final class WidgetThemePreview {
      * among them, so the list's wide row owns those: it shows each only while it is entirely in view and
      * makes it a Tab stop.
      */
-    static final class SampleRow implements LayoutElement, Renderable {
+    static final class SampleRow implements LayoutElement, GuiRenderable {
         private final WidgetPack pack;
         private final List<Renderable> parts = new ArrayList<>();
 
@@ -488,10 +484,7 @@ final class WidgetThemePreview {
         extractRenderState
                 (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
             for (Renderable part : this.parts) {
-                part.
-                //$ render_method_swap
-                extractRenderState
-                        (context, mouseX, mouseY, deltaTicks);
+                DrawContextHelper.render(part, context, mouseX, mouseY, deltaTicks);
             }
         }
     }

@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import com.mojang.blaze3d.platform.InputConstants;
 import _959.server_waypoint.common.client.gui.layout.Expandable;
 import _959.server_waypoint.common.client.gui.layout.Padding;
@@ -224,10 +225,7 @@ public abstract class TreeViewWidget<T> extends ShiftableScrollableWidget implem
         int x = getX();
         int y = getY();
 
-        this.paddingBackground.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.paddingBackground, context, mouseX, mouseY, deltaTicks);
 
         context.enableScissor(x, y, x + width, y + height);
 

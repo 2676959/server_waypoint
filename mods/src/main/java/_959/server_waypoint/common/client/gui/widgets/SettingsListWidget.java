@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.Expandable;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Direction;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Orientation;
@@ -175,7 +176,7 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
             if (candidate instanceof AbstractWidget widget && rowIndex >= 0) {
                 Entry entry = this.entries.get(rowIndex);
                 if (widget.active && entry.showsWidget(widget)) {
-                    if (!widget.visible) {
+                    if (!WidgetVisibility.isVisible(widget)) {
                         this.reveal(widget);
                     }
                     return;
@@ -283,10 +284,7 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
     //$ render_widget_method_swap
     extractWidgetRenderState
             (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        this.panel.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.panel, context, mouseX, mouseY, deltaTicks);
         int x = this.getX();
         int y = this.getY();
         int bottom = y + this.height;
@@ -363,18 +361,12 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
     static void renderPart(GuiGraphicsExtractor context, Renderable part, int mouseX, int mouseY, float deltaTicks) {
         List<AbstractWidget> hidden = part instanceof LayoutElement element ? HiddenWidgets.visitedBy(element) : null;
         if (hidden != null) {
-            hidden.forEach(widget -> widget.visible = true);
-            part.
-            //$ render_method_swap
-            extractRenderState
-                    (context, NO_MOUSE, NO_MOUSE, deltaTicks);
-            hidden.forEach(widget -> widget.visible = false);
+            hidden.forEach(widget -> WidgetVisibility.setVisible(widget, true));
+            DrawContextHelper.render(part, context, NO_MOUSE, NO_MOUSE, deltaTicks);
+            hidden.forEach(widget -> WidgetVisibility.setVisible(widget, false));
             return;
         }
-        part.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(part, context, mouseX, mouseY, deltaTicks);
     }
 
     private void positionEntries() {
@@ -470,8 +462,8 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
         void updateWidgetVisibility(int viewportTop, int viewportBottom) {
             this.visitWidgets(widget -> {
                 int top = VisualPositioning.getVisualY(widget);
-                widget.visible = this.showsWidget(widget)
-                        && SettingsListLayout.fullyVisible(top, top + VisualPositioning.getVisualHeight(widget), viewportTop, viewportBottom);
+                WidgetVisibility.setVisible(widget, this.showsWidget(widget)
+                        && SettingsListLayout.fullyVisible(top, top + VisualPositioning.getVisualHeight(widget), viewportTop, viewportBottom));
             });
         }
 
@@ -617,7 +609,7 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
 
         boolean isOverAction(int mouseX, int mouseY) {
             if (this.action == null || !this.actionShown.getAsBoolean()
-                    || this.actionWidgets().stream().noneMatch(widget -> widget.visible)) {
+                    || this.actionWidgets().stream().noneMatch(widget -> WidgetVisibility.isVisible(widget))) {
                 return false;
             }
             int x = VisualPositioning.getVisualX(this.action);
@@ -796,7 +788,7 @@ public class SettingsListWidget extends ShiftableScrollableWidget implements Pad
 
         @Override
         public void accept(AbstractWidget widget) {
-            if (!widget.visible) {
+            if (!WidgetVisibility.isVisible(widget)) {
                 if (this.widgets == null) {
                     this.widgets = new ArrayList<>();
                 }

@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow;
 import _959.server_waypoint.common.client.gui.widgets.AbstractDropdownMenuWidget;
 import _959.server_waypoint.common.client.gui.widgets.ScalableText;
@@ -78,10 +79,7 @@ abstract class TextChoiceDropdown extends AbstractDropdownMenuWidget {
         context.enableScissor(widget.getX() + TEXT_INSET, widget.getY() + 1,
                 widget.getX() + Math.max(TEXT_INSET, labelRight),
                 widget.getY() + widget.getHeight() - 1);
-        this.label.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.label, context, mouseX, mouseY, deltaTicks);
         context.disableScissor();
     }
 

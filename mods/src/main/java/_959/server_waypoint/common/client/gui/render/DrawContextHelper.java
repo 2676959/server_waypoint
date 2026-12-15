@@ -7,7 +7,10 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-//? if >= 26.3 {
+import net.minecraft.client.gui.components.Renderable;
+//? if >= 26.4 {
+/*import net.minecraft.client.gui.GuiPipeline;
+*///?} elif >= 26.3 {
 /*import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 *///?} elif >= 1.21.6 {
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -16,6 +19,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+//? if < 26.4
 import net.minecraft.client.renderer.RenderPipelines;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2f;
@@ -40,12 +44,31 @@ public final class DrawContextHelper {
     public static final int NO_MOUSE = -10_000;
     private static final Matrix4f IDENTITY_MATRIX = new Matrix4f();
 
+    /** Keep vanilla's visibility and hover pass, including when a popup covers this control. */
+    public static void render(Renderable part, GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+        //? if >=26.4 {
+        /*if (part instanceof GuiRenderable layout) {
+            layout.extractRenderState(context, mouseX, mouseY, deltaTicks);
+        } else if (mouseX == NO_MOUSE || mouseY == NO_MOUSE) {
+            context.extractWithoutMouse(() -> part.extractRenderState(context));
+        } else {
+            part.extractRenderState(context);
+        }
+        *///?} else {
+        part.
+        //$ render_method_swap
+        extractRenderState
+                (context, mouseX, mouseY, deltaTicks);
+        //?}
+    }
+
     public static void texture(GuiGraphicsExtractor context,
     //$ resource_location_type_swap
     Identifier
     texture, int x, int y, float u, float v, int width, int height, int textureWidth, int textureHeight) {
         //? if >= 1.21.6 {
-        context.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height, textureWidth, textureHeight);
+        context.blit(/*? if >=26.4 {*//* GuiPipeline.TEXTURED *//*?} else {*/ RenderPipelines.GUI_TEXTURED /*?}*/,
+                texture, x, y, u, v, width, height, textureWidth, textureHeight);
         //?} elif > 1.21 {
         /*context.blit(RenderType::guiTextured, texture, x, y, u, v, width, height, textureWidth, textureHeight);
         *///?} else {
@@ -68,7 +91,8 @@ public final class DrawContextHelper {
     texture, int x, int y, float u, float v, int width, int height,
     int sourceWidth, int sourceHeight, int textureWidth, int textureHeight, int color) {
         //? if >= 1.21.6 {
-        context.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height, sourceWidth, sourceHeight, textureWidth, textureHeight, color);
+        context.blit(/*? if >=26.4 {*//* GuiPipeline.TEXTURED *//*?} else {*/ RenderPipelines.GUI_TEXTURED /*?}*/,
+                texture, x, y, u, v, width, height, sourceWidth, sourceHeight, textureWidth, textureHeight, color);
         //?} elif > 1.21 {
         /*context.blit(RenderType::guiTextured, texture, x, y, u, v, width, height, sourceWidth, sourceHeight, textureWidth, textureHeight, color);
         *///?} else {
@@ -309,9 +333,10 @@ public final class DrawContextHelper {
     ) {
         //!TODO should not use linear interpolation
         //? if >= 1.21.6 {
+        var pipeline = /*? if >=26.4 {*//* GuiPipeline.DEFAULT *//*?} else {*/ RenderPipelines.GUI /*?}*/;
         //? if forge && < 26.1 {
         /*context.getRenderState().submitGuiElement(new ColoredQuadRenderState(
-                RenderPipelines.GUI,
+                pipeline,
                 TextureSetup.noTexture(),
                 new Matrix3x2f(context.pose()),
                 left, top,
@@ -322,7 +347,7 @@ public final class DrawContextHelper {
                 context.getScissorStack().peek()));
         *///?} elif neoforge {
         /*context.submitGuiElementRenderState(new ColoredQuadRenderState(
-                RenderPipelines.GUI,
+                pipeline,
                 TextureSetup.noTexture(),
                 new Matrix3x2f(context.pose()),
                 left, top,
@@ -334,7 +359,7 @@ public final class DrawContextHelper {
         ));
         *///?} else {
         ColoredQuadRenderState renderState = new ColoredQuadRenderState(
-                RenderPipelines.GUI,
+                pipeline,
                 TextureSetup.noTexture(),
                 new Matrix3x2f(context.pose()),
                 left, top,
@@ -380,7 +405,7 @@ public final class DrawContextHelper {
 
     //? if >= 1.21.6 {
     private record ColoredQuadRenderState(
-            RenderPipeline pipeline,
+            /*? if >=26.4 {*//* GuiPipeline *//*?} else {*/ RenderPipeline /*?}*/ pipeline,
             TextureSetup textureSetup,
             Matrix3x2f pose,
             float x0,

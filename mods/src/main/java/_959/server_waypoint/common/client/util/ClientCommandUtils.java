@@ -12,9 +12,15 @@ public final class ClientCommandUtils {
         if (networkHandler == null) {
             return CompletableFuture.completedFuture(List.of());
         }
+        //? if >=26.4 {
+        /*var completions = networkHandler.commandSuggestions()
+                .parse(command, networkHandler.getSuggestionsProvider()).computeSuggestions();
+        *///?} else {
         var commands = networkHandler.getCommands();
         var parseResults = commands.parse(command, networkHandler.getSuggestionsProvider());
-        return commands.getCompletionSuggestions(parseResults).thenApply(suggestions ->
+        var completions = commands.getCompletionSuggestions(parseResults);
+        //?}
+        return completions.thenApply(suggestions ->
                 suggestions.getList().stream().map(suggestion -> suggestion.getText()).toList()
         );
     }

@@ -1,5 +1,6 @@
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
 import _959.server_waypoint.common.client.gui.TestFont;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow;
 import _959.server_waypoint.common.client.gui.screens.PreviewPacking.Placement;
@@ -98,8 +99,8 @@ class WidgetThemePreviewTest {
 
         assertEquals(20 + 6, list.getContentHeight());
         // The button spans 3 to 23, past the 20-pixel view; the combobox spans 7 to 18.
-        assertTrue(combobox.visible);
-        assertFalse(button.visible);
+        assertTrue(WidgetVisibility.isVisible(combobox));
+        assertFalse(WidgetVisibility.isVisible(button));
     }
 
     @Test
@@ -147,6 +148,8 @@ class WidgetThemePreviewTest {
     }
 
     @Test
+    //? if >=26.4
+    /*@org.junit.jupiter.api.extension.ExtendWith(_959.server_waypoint.common.client.gui.MouseInputExtension.class)*/
     void theWheelElsewhereOverTheListClosesThePopupAndScrolls() {
         Fixture fixture = fixture(40, 2);
         fixture.combobox.setExpanded(true);
@@ -158,6 +161,8 @@ class WidgetThemePreviewTest {
     }
 
     @Test
+    //? if >=26.4
+    /*@org.junit.jupiter.api.extension.ExtendWith(_959.server_waypoint.common.client.gui.MouseInputExtension.class)*/
     void aListThatFitsLeavesTheWheelToTheWidgetUnderThePointerAndKeepsThePopup() {
         Fixture fixture = fixture(100, 0);
         fixture.combobox.setExpanded(true);

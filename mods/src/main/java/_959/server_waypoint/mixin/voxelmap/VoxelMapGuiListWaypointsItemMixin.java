@@ -26,7 +26,11 @@ public abstract class VoxelMapGuiListWaypointsItemMixin extends AbstractSelectio
 
     //? if >= 26 {
     @Redirect(
+            //? if >=26.4 {
+            /*method = "extractContent(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Z)V",
+            *///?} else {
             method = "extractContent(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIZF)V",
+            //?}
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;centeredText(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"),
             remap = false
     )

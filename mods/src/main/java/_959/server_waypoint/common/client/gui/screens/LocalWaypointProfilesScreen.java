@@ -1,6 +1,8 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.WaypointClientMod;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Direction;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Orientation;
@@ -912,28 +914,13 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
         // Under an open dialog, nothing reacts to the mouse or shows a tooltip.
         int contentMouseX = this.dialogWidget != null ? NO_MOUSE : mouseX;
         int contentMouseY = this.dialogWidget != null ? NO_MOUSE : mouseY;
-        this.heading.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.settings.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.status.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.doneButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.heading, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.settings, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.status, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.doneButton, context, contentMouseX, contentMouseY, deltaTicks);
         if (this.dialogWidget != null) {
             nextLayer(context);
-            this.dialogWidget.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.dialogWidget, context, mouseX, mouseY, deltaTicks);
             previousLayer(context);
         }
     }
@@ -973,7 +960,7 @@ public final class LocalWaypointProfilesScreen extends MovementAllowedScreen {
                 || !this.settings.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)) {
             return false;
         }
-        if (this.getFocused() instanceof AbstractWidget widget && !widget.visible) {
+        if (this.getFocused() instanceof AbstractWidget widget && !WidgetVisibility.isVisible(widget)) {
             this.setFocused(null);
         }
         return true;

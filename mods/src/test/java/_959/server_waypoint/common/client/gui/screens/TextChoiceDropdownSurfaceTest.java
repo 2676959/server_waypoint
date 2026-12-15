@@ -2,6 +2,8 @@
 //? if >=26 {
 package _959.server_waypoint.common.client.gui.screens;
 
+//? if >=26.4
+/*import _959.server_waypoint.common.client.gui.MouseInputExtension;*/
 import _959.server_waypoint.common.client.gui.TestFont;
 import _959.server_waypoint.common.client.gui.render.WidgetThemeManager;
 import _959.server_waypoint.common.client.gui.render.WidgetThemeVariable;
@@ -23,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** Text choice triggers use the combobox's control colors, and their choices use popup colors. */
+//? if >=26.4
+/*@org.junit.jupiter.api.extension.ExtendWith(MouseInputExtension.class)*/
 class TextChoiceDropdownSurfaceTest {
     private static final int POPUP = 0xFF010101;
     private static final int WASH = 0xFF020202;
@@ -131,6 +135,8 @@ class TextChoiceDropdownSurfaceTest {
         dropdown.setExpanded(true);
         RecordingGraphics graphics = RecordingGraphics.create();
 
+        //? if >=26.4
+        /*MouseInputExtension.pointer(graphics, AWAY, AWAY);*/
         dropdown.renderPopup(graphics, AWAY, AWAY, 0);
 
         // The first choice is the row under the trigger, which ends at y 31; it must stay opaque over the rows beneath.
@@ -144,6 +150,8 @@ class TextChoiceDropdownSurfaceTest {
         int rowY = dropdown.getMenuItems().get(0).getY();
         RecordingGraphics graphics = RecordingGraphics.create();
 
+        //? if >=26.4
+        /*MouseInputExtension.pointer(graphics, INSIDE_X, rowY + 5);*/
         dropdown.renderPopup(graphics, INSIDE_X, rowY + 5, 0);
 
         assertEquals(List.of(CONTROL_HOVER), graphics.colorsAt(INSIDE_X, rowY + 5));
@@ -159,6 +167,8 @@ class TextChoiceDropdownSurfaceTest {
         row.setFocused(true);
         RecordingGraphics graphics = RecordingGraphics.create();
 
+        //? if >=26.4
+        /*MouseInputExtension.pointer(graphics, AWAY, AWAY);*/
         dropdown.renderPopup(graphics, AWAY, AWAY, 0);
 
         assertEquals(List.of(CONTROL_HOVER), graphics.colorsAt(INSIDE_X, row.getY() + 5));
@@ -167,7 +177,12 @@ class TextChoiceDropdownSurfaceTest {
 
     private static RecordingGraphics render(AbstractDropdownMenuWidget dropdown, int mouseX, int mouseY) throws Exception {
         RecordingGraphics graphics = RecordingGraphics.create();
+        //? if >=26.4 {
+        /*MouseInputExtension.pointer(graphics, mouseX, mouseY);
+        dropdown.extractRenderState(graphics);
+        *///?} else {
         dropdown.extractRenderState(graphics, mouseX, mouseY, 0);
+        //?}
         return graphics;
     }
 
@@ -196,6 +211,13 @@ class TextChoiceDropdownSurfaceTest {
         private List<Fill> fills;
         private Map<String, Float> textRightEdges;
         private Matrix3x2fStack matrices;
+
+        //? if >=26.4 {
+        /*@Override
+        public float partialTicks() {
+            return 0;
+        }
+        *///?}
 
         private RecordingGraphics() {
             super(null, null, 0, 0);

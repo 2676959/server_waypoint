@@ -16,6 +16,10 @@ public final class TestFont extends Font {
     public static final int CHARACTER_WIDTH = 6;
     private final boolean wraps;
 
+    public static String plainText(FormattedText text) {
+        return text.getString(/*? if >=26.4 {*//*FormattedText.DEFAULT_MAX_ITERATION*//*?}*/);
+    }
+
     public TestFont() {
         this(false);
     }
@@ -42,7 +46,7 @@ public final class TestFont extends Font {
 
     @Override
     public int width(FormattedText text) {
-        return this.width(text.getString());
+        return this.width(TestFont.plainText(text));
     }
 
     @Override
@@ -70,14 +74,14 @@ public final class TestFont extends Font {
     /** The whole characters that fit, from the start, without their styles. */
     @Override
     public FormattedText substrByWidth(FormattedText text, int maxWidth) {
-        String characters = text.getString();
+        String characters = TestFont.plainText(text);
         int fitting = Math.min(characters.length(), Math.max(0, maxWidth) / CHARACTER_WIDTH);
         return FormattedText.of(characters.substring(0, fitting));
     }
 
     @Override
     public List<FormattedCharSequence> split(FormattedText text, int maxWidth) {
-        String characters = text.getString();
+        String characters = TestFont.plainText(text);
         if (!this.wraps || characters.isEmpty()) {
             return List.of(FormattedCharSequence.forward(characters, Style.EMPTY));
         }

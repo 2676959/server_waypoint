@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.Padding;
 import _959.server_waypoint.common.client.gui.layout.WidgetStack;
 import _959.server_waypoint.common.client.gui.render.PaddingBackground;
@@ -113,14 +114,8 @@ public abstract class DialogWidget extends ShiftableClickableWidget implements P
     extractWidgetRenderState
             (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         if (this.visible) {
-            this.paddingBackground.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
-            this.mainLayout.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.paddingBackground, context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.mainLayout, context, mouseX, mouseY, deltaTicks);
         }
     }
 

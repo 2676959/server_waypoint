@@ -55,13 +55,13 @@ class SettingsListWidgetTest {
         list.setHeight(80);
         list.setEntries(List.of(row));
 
-        assertFalse(reset.visible);
+        assertFalse(WidgetVisibility.isVisible(reset));
         assertFalse(row.isInteractive());
         assertFalse(row.isOverAction(reset.getX(), reset.getY()));
 
         differsFromDefault.set(true);
         list.refreshWidgetVisibility();
-        assertTrue(reset.visible);
+        assertTrue(WidgetVisibility.isVisible(reset));
         assertTrue(row.isInteractive());
         int controlX = reset.getX();
 
@@ -69,13 +69,13 @@ class SettingsListWidgetTest {
         list.refreshWidgetVisibility();
         list.relayout();
         list.setScrollY(0);
-        assertFalse(reset.visible);
+        assertFalse(WidgetVisibility.isVisible(reset));
         assertFalse(row.isInteractive());
         assertEquals(controlX, reset.getX());
 
         differsFromDefault.set(true);
         list.refreshWidgetVisibility();
-        assertTrue(reset.visible);
+        assertTrue(WidgetVisibility.isVisible(reset));
         assertEquals(controlX, reset.getX());
     }
 
@@ -91,14 +91,14 @@ class SettingsListWidgetTest {
         list.setEntries(List.of(row));
 
         assertTrue(row.owns(delete));
-        assertFalse(rename.visible);
-        assertFalse(delete.visible);
+        assertFalse(WidgetVisibility.isVisible(rename));
+        assertFalse(WidgetVisibility.isVisible(delete));
         assertFalse(row.isInteractive());
 
         shown.set(true);
         list.refreshWidgetVisibility();
-        assertTrue(rename.visible);
-        assertTrue(delete.visible);
+        assertTrue(WidgetVisibility.isVisible(rename));
+        assertTrue(WidgetVisibility.isVisible(delete));
         assertTrue(row.isInteractive());
         assertTrue(row.isOverAction(delete.getX(), delete.getY()));
     }
@@ -156,13 +156,13 @@ class SettingsListWidgetTest {
         IconButton shown = button(true);
         RecordingStack control = new RecordingStack(clipped, shown);
         // What Row.position does to a widget that isn't fully inside the viewport.
-        clipped.visible = false;
+        WidgetVisibility.setVisible(clipped, false);
 
         SettingsListWidget.renderPart(null, control, 20, 30, 0.0F);
 
         assertEquals(List.of(new Draw(List.of(true, true), NO_MOUSE, NO_MOUSE)), control.draws);
-        assertFalse(clipped.visible);
-        assertTrue(shown.visible);
+        assertFalse(WidgetVisibility.isVisible(clipped));
+        assertTrue(WidgetVisibility.isVisible(shown));
     }
 
     @Test
@@ -196,11 +196,11 @@ class SettingsListWidgetTest {
         list.setEntries(List.of(new SettingsListWidget.WideRow(composite(top)),
                 new SettingsListWidget.WideRow(composite(bottom))));
         assertEquals(38, list.getContentHeight());
-        assertTrue(top.visible);
-        assertFalse(bottom.visible);
+        assertTrue(WidgetVisibility.isVisible(top));
+        assertFalse(WidgetVisibility.isVisible(bottom));
         list.setScrollY(19);
-        assertFalse(top.visible);
-        assertTrue(bottom.visible);
+        assertFalse(WidgetVisibility.isVisible(top));
+        assertTrue(WidgetVisibility.isVisible(bottom));
     }
 
     @Test
@@ -272,7 +272,7 @@ class SettingsListWidgetTest {
         extractRenderState
                 (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
             List<Boolean> visible = new ArrayList<>();
-            this.visitWidgets(widget -> visible.add(widget.visible));
+            this.visitWidgets(widget -> visible.add(WidgetVisibility.isVisible(widget)));
             this.draws.add(new Draw(visible, mouseX, mouseY));
         }
     }

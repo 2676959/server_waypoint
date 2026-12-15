@@ -121,7 +121,7 @@ public class ScalableText extends ShiftableWidget implements Expandable, Vertica
     private static Component startWithEllipsis(Component text, int length) {
         MutableComponent start = Component.empty();
         int[] left = {length};
-        text.visit((style, content) -> {
+        text./*? if >=26.4 {*//*visitWithoutResult*//*?} else {*/visit/*?}*/((style, content) -> {
             int count = Math.min(left[0], content.codePointCount(0, content.length()));
             if (count > 0) {
                 start.append(Component.literal(content.substring(0, content.offsetByCodePoints(0, count))).withStyle(style));

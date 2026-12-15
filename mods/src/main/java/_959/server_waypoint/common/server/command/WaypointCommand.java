@@ -20,12 +20,14 @@ import _959.server_waypoint.common.util.ResourceLocationHelper;
 import _959.server_waypoint.common.util.TextHelper;
 
 import com.mojang.brigadier.Message;
+//? if >=26.4 {
+/*import com.mojang.brigadier.CommandDispatcher;
+*///?}
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.kyori.adventure.text.Component;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 //? if >= 1.21.11 {
 import net.minecraft.commands.arguments.IdentifierArgument;
 //?} else {
@@ -58,13 +60,28 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+//? if >=26.4 {
+/*import static net.minecraft.commands.suggestions.SuggestionContext.suggestResource;
+*///?} else {
+import static net.minecraft.commands.SharedSuggestionProvider.suggestResource;
+//?}
+
 public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, String, ServerPlayer,
-    //$ resource_location_type_swap
+    //$ dimension_argument_type_swap
     Identifier
     , Coordinates,
     //$ resource_location_type_swap
     Identifier
     > {
+    //? if >=26.4 {
+    /*@Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        var commands = new CommandDispatcher<CommandSourceStack>();
+        super.register(commands);
+        new WaypointCommandTree().convert(commands.getRoot()).getChildren().forEach(dispatcher.getRoot()::addChild);
+    }
+    *///?}
+
     @Override
     protected ChatIcons chatIcons() {
         return this.sender.broadcastChatIcons();
@@ -86,7 +103,7 @@ public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, Str
         var voxelMapIds = Stream.concat(
                 Stream.of(ResourceLocationHelper.mcId("voxelmap", "waypoint")),
                 WaypointIconPolicy.voxelMapSuffixes().stream().map(suffix -> ResourceLocationHelper.mcId("voxelmap", suffix)));
-        return SharedSuggestionProvider.suggestResource(Stream.concat(itemIds, voxelMapIds), builder);
+        return suggestResource(Stream.concat(itemIds, voxelMapIds), builder);
     }
 
     public WaypointCommand(
@@ -140,19 +157,22 @@ public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, Str
 
     @Nullable
     private ServerLevel getWorldFromId(CommandSourceStack source,
-    //$ resource_location_type_swap
+    //$ dimension_argument_type_swap
     Identifier
     id) {
-        ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION, id);
-        return source.getServer().getLevel(dimKey);
+        //? if >=26.4 {
+        /*return source.getServer().getLevel(id);
+        *///?} else {
+        return source.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, id));
+        //?}
     }
 
     @Override
     protected String toDimensionName(
-    //$ resource_location_type_swap
+    //$ dimension_argument_type_swap
     Identifier
     dimensionArgument) {
-        return dimensionArgument.toString();
+        return dimensionArgument./*? if >=26.4 {*//*identifier().*//*?}*/toString();
     }
 
     @Override
@@ -163,7 +183,7 @@ public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, Str
 
     @Override
     protected boolean isDimensionValid(CommandSourceStack source,
-    //$ resource_location_type_swap
+    //$ dimension_argument_type_swap
     Identifier
     dimensionArgument) {
         return getWorldFromId(source, dimensionArgument) != null;
@@ -176,10 +196,12 @@ public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, Str
 
     @Override
     protected
-    //$ resource_location_type_swap
+    //$ dimension_argument_type_swap
     Identifier
     getSourceDimension(CommandSourceStack source) {
-        //? if >= 1.21.11 {
+        //? if >=26.4 {
+        /*return source.getLevel().dimension();
+        *///?} elif >= 1.21.11 {
         return source.getLevel().dimension().identifier();
         //?} else {
         /*return source.getLevel().dimension().location();
@@ -244,7 +266,7 @@ public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, Str
 
     @Override
     protected CompletionStage<Boolean> teleportPlayer(CommandSourceStack source, ServerPlayer player,
-    //$ resource_location_type_swap
+    //$ dimension_argument_type_swap
     Identifier
     dimensionArgument, WaypointPos pos, int yaw) {
         ServerLevel world = getWorldFromId(source, dimensionArgument);

@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.IconListLayout;
 import _959.server_waypoint.common.client.gui.layout.Expandable;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Direction;
@@ -145,10 +146,7 @@ public abstract class IconListWidget<T> extends ShiftableClickableWidget impleme
         int x = getX();
         int y = getY();
         // render background
-        paddingBackground.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(paddingBackground, context, mouseX, mouseY, deltaTicks);
 
         if (this.empty) {
             return;

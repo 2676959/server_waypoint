@@ -124,7 +124,7 @@ class WaypointDetailsWidgetTextTest {
 
         @Override
         public int width(FormattedText text) {
-            return this.width(text.getString());
+            return this.width(TestFont.plainText(text));
         }
 
         @Override
@@ -139,8 +139,8 @@ class WaypointDetailsWidgetTextTest {
 
         @Override
         public List<FormattedCharSequence> split(FormattedText text, int maxWidth) {
-            this.shown.add(text.getString());
-            return List.of(FormattedCharSequence.forward(text.getString(), Style.EMPTY));
+            this.shown.add(TestFont.plainText(text));
+            return List.of(FormattedCharSequence.forward(TestFont.plainText(text), Style.EMPTY));
         }
     }
 }

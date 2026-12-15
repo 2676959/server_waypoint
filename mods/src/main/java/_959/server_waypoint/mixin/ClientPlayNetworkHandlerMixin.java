@@ -51,7 +51,9 @@ public class ClientPlayNetworkHandlerMixin {
         var level = Minecraft.getInstance().level;
         String dimensionType = level == null ? "" : level.dimensionTypeRegistration().unwrapKey()
                 .map(ClientPlayNetworkHandlerMixin::sw$key).orElse("");
-        var fingerprint = new LocalWaypointFingerprint(spawn.seed(), sw$key(location),
+        // From 26.4 the join packet omits the biome seed. Zero is a valid value on earlier versions.
+        Long seed = /*? if >=26.4 {*//* null *//*?} else {*/ spawn.seed() /*?}*/;
+        var fingerprint = new LocalWaypointFingerprint(seed, sw$key(location),
                 packet.levels().stream().map(ClientPlayNetworkHandlerMixin::sw$key).toList(), dimensionType, spawn.isFlat());
         WaypointClientMod.getInstance().onJoinServer(fingerprint);
     }

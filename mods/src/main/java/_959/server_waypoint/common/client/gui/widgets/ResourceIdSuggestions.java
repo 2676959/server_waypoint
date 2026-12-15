@@ -2,8 +2,13 @@ package _959.server_waypoint.common.client.gui.widgets;
 
 import _959.server_waypoint.util.NamespacedId;
 import java.util.Locale;
-import net.minecraft.commands.SharedSuggestionProvider;
 import org.jetbrains.annotations.Nullable;
+
+//? if >=26.4 {
+/*import static net.minecraft.commands.suggestions.SuggestionContext.matchesSubStr;
+*///?} else {
+import static net.minecraft.commands.SharedSuggestionProvider.matchesSubStr;
+//?}
 
 /** Vanilla resource-ID matching shared by item-icon and dimension inputs. */
 final class ResourceIdSuggestions {
@@ -20,11 +25,10 @@ final class ResourceIdSuggestions {
 
     static boolean matches(NamespacedId id, String query) {
         String needle = query.toLowerCase(Locale.ROOT);
-        // Same namespace/path branches as vanilla SharedSuggestionProvider.filterResources.
+        // Same namespace/path branches as vanilla filterResources.
         return needle.indexOf(':') >= 0
-                ? SharedSuggestionProvider.matchesSubStr(needle, id.toString())
-                : SharedSuggestionProvider.matchesSubStr(needle, id.namespace())
-                        || SharedSuggestionProvider.matchesSubStr(needle, id.path());
+                ? matchesSubStr(needle, id.toString())
+                : matchesSubStr(needle, id.namespace()) || matchesSubStr(needle, id.path());
     }
 
     static @Nullable NamespacedId parseInput(String value) {

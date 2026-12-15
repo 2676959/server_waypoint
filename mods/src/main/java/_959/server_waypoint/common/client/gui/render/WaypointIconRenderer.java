@@ -9,8 +9,6 @@ import _959.server_waypoint.common.util.ResourceLocationHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
-//? if >= 1.21.6
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -160,7 +158,7 @@ public final class WaypointIconRenderer {
         push(context);
         translate(context, left, top);
         scale(context, scale / 2.0F, scale / 2.0F);
-        context.blit(RenderPipelines.GUI_TEXTURED, icon.texture(),
+        texture(context, icon.texture(),
                 0, 0, 0, 0, 32, 32, 32, 32, (alpha << 24) | (waypointColor & 0x00FFFFFF));
         pop(context);
         //?} else {

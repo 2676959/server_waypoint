@@ -5,12 +5,11 @@ import _959.server_waypoint.common.client.gui.layout.Padding;
 import java.util.Objects;
 import java.util.function.IntSupplier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.layouts.LayoutElement;
 
 import static _959.server_waypoint.common.client.gui.render.DrawContextHelper.renderOutline;
 
-public class PaddingBackground implements Renderable, Padding {
+public class PaddingBackground implements GuiRenderable, Padding {
     private final LayoutElement widget;
     private final int topPadding;
     private final int bottomPadding;

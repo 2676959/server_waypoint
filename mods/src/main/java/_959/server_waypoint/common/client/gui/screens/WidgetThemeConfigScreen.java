@@ -1,6 +1,8 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.WaypointClientMod;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Direction;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow.Orientation;
@@ -192,7 +194,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
         this.previewDialog = new ConfirmationDialog(0, 0,
                 Component.translatable("server_waypoint.theme.preview.dialog"), dialogContent,
                 this::closePreviewDialog, this::closePreviewDialog, this.font);
-        this.previewDialog.visible = false;
+        WidgetVisibility.setVisible(this.previewDialog, false);
         this.previewDialog.visitWidgets(this.previewDialogButtons::add);
 
         this.resetButton = TranslucentButton.fitted(Component.translatable("waypoint.reset.button"), this::revertAll);
@@ -209,7 +211,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
         this.statusText = new ScalableText(0, 0, Component.empty(), 1.0F, TEXT_MUTED, 0, this.font);
 
         this.swatchWidget = new SwatchWidget(0, 0, this.font, this::onSwatchConfirmed);
-        this.swatchWidget.visible = false;
+        WidgetVisibility.setVisible(this.swatchWidget, false);
 
         this.keyList.setSelected(this.selectedKey);
         this.syncControls(null);
@@ -257,7 +259,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
     /** An open modal keeps focus through a resize; {@link #init} focuses it. */
     @Override
     protected boolean hasOpenModal() {
-        return this.swatchWidget.visible || this.previewDialog.visible;
+        return WidgetVisibility.isVisible(this.swatchWidget) || WidgetVisibility.isVisible(this.previewDialog);
     }
 
     @Override
@@ -359,23 +361,23 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
         boolean changed = this.session.isDirty();
         this.themeSelector.active = !modal;
         this.keyList.active = !modal;
-        this.colorButton.visible = editingColor;
+        WidgetVisibility.setVisible(this.colorButton, editingColor);
         this.colorButton.active = !modal;
-        this.argbField.visible = editingColor;
+        WidgetVisibility.setVisible(this.argbField, editingColor);
         AbstractWaypointPropertiesScreen.setControlActive(this.argbField, !modal);
-        this.resetKeyButton.visible = editing && this.session.isChanged(key);
+        WidgetVisibility.setVisible(this.resetKeyButton, editing && this.session.isChanged(key));
         this.resetKeyButton.active = !modal;
-        this.booleanToggle.visible = editing && key.isBoolean();
+        WidgetVisibility.setVisible(this.booleanToggle, editing && key.isBoolean());
         this.booleanToggle.active = !modal;
-        this.alphaSlider.visible = editingColor;
+        WidgetVisibility.setVisible(this.alphaSlider, editingColor);
         this.alphaSlider.active = !modal;
         this.preview.setActive(!modal);
         this.resetButton.active = !modal && changed;
         this.cancelButton.active = !modal;
         this.saveButton.active = !modal && changed;
         this.previewDialog.visitWidgets(widget -> {
-            widget.visible = this.previewDialog.visible;
-            widget.active = this.previewDialog.visible;
+            WidgetVisibility.setVisible(widget, WidgetVisibility.isVisible(this.previewDialog));
+            widget.active = WidgetVisibility.isVisible(this.previewDialog);
         });
     }
 
@@ -547,7 +549,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
      */
     private void finishEditingBeforeClick(double mouseX, double mouseY) {
         GuiEventListener focused = this.getFocused();
-        if (this.swatchWidget.visible || (focused != this.argbField && focused != this.alphaSlider)
+        if (WidgetVisibility.isVisible(this.swatchWidget) || (focused != this.argbField && focused != this.alphaSlider)
                 || focused.isMouseOver(mouseX, mouseY)) {
             return;
         }
@@ -598,13 +600,13 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
         int color = this.colorOf(key);
         this.swatchWidget.setColor(color);
         this.swatchWidget.setPreviousColor(color);
-        this.swatchWidget.visible = true;
+        WidgetVisibility.setVisible(this.swatchWidget, true);
         this.refreshControlStates();
         this.setFocused(this.swatchWidget);
     }
 
     private void closeSwatch() {
-        this.swatchWidget.visible = false;
+        WidgetVisibility.setVisible(this.swatchWidget, false);
         this.refreshControlStates();
         this.setFocused(this.colorButton);
     }
@@ -614,13 +616,13 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
         this.closePopups();
         this.previewDialog.setPosition(centered(this.width, this.previewDialog.getWidth()),
                 centered(this.height, this.previewDialog.getHeight()));
-        this.previewDialog.visible = true;
+        WidgetVisibility.setVisible(this.previewDialog, true);
         this.refreshControlStates();
         this.setFocused(this.previewDialog.getCancelButton());
     }
 
     private void closePreviewDialog() {
-        this.previewDialog.visible = false;
+        WidgetVisibility.setVisible(this.previewDialog, false);
         this.refreshControlStates();
         this.setFocused(this.preview.dialogButton());
     }
@@ -721,7 +723,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
     //? if <= 1.20.1 {
     /*@Override
     public boolean mouseScrolled(double mouseX, double mouseY, double verticalAmount) {
-        if (this.previewDialog.visible) {
+        if (WidgetVisibility.isVisible(this.previewDialog)) {
             return true;
         }
         if (this.scrollFocusedPopup(mouseX, mouseY, verticalAmount)
@@ -733,7 +735,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
     *///?} else {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (this.previewDialog.visible) {
+        if (WidgetVisibility.isVisible(this.previewDialog)) {
             return true;
         }
         if (this.scrollFocusedPopup(mouseX, mouseY, verticalAmount)
@@ -757,7 +759,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
         if (!this.preview.scroll(mouseX, mouseY, horizontalAmount, verticalAmount)) {
             return false;
         }
-        if (this.getFocused() instanceof AbstractWidget widget && !widget.visible) {
+        if (this.getFocused() instanceof AbstractWidget widget && !WidgetVisibility.isVisible(widget)) {
             this.setFocused(null);
         }
         return true;
@@ -765,11 +767,11 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
 
     /** Restores modal focus after vanilla focuses a clicked control, including a button that closed the dialog. */
     private void normalizeModalFocus() {
-        if (this.previewDialog.visible) {
+        if (WidgetVisibility.isVisible(this.previewDialog)) {
             if (!(this.getFocused() instanceof AbstractWidget widget) || !widget.active) {
                 this.setFocused(this.previewDialog.getCancelButton());
             }
-        } else if (this.swatchWidget.visible) {
+        } else if (WidgetVisibility.isVisible(this.swatchWidget)) {
             this.setFocused(this.swatchWidget);
         } else if (this.previewDialogButtons.contains(this.getFocused())) {
             this.setFocused(this.preview.dialogButton());
@@ -780,7 +782,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == InputConstants.KEY_ESCAPE && this.previewDialog.visible) {
+        if (keyCode == InputConstants.KEY_ESCAPE && WidgetVisibility.isVisible(this.previewDialog)) {
             this.closePreviewDialog();
             return true;
         }
@@ -788,7 +790,7 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
             if (this.dismissFocusedInput()) {
                 return true;
             }
-            if (this.swatchWidget.visible) {
+            if (WidgetVisibility.isVisible(this.swatchWidget)) {
                 this.closeSwatch();
             } else {
                 this.cancelAndClose();
@@ -843,57 +845,30 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
         int popupMouseX = modal ? NO_MOUSE : mouseX;
         int popupMouseY = modal ? NO_MOUSE : mouseY;
 
-        this.keyList.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.keyList, context, contentMouseX, contentMouseY, deltaTicks);
         this.renderEditor(context, layout.editor(), contentMouseX, contentMouseY, deltaTicks);
         this.preview.render(context, contentMouseX, contentMouseY, deltaTicks, this.selectedKey);
         this.renderMarkers(context, layout);
 
-        this.titleText.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.themeSelector.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.titleText, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.themeSelector, context, contentMouseX, contentMouseY, deltaTicks);
         if (this.hasStatus) {
-            this.statusText.
-            //$ render_method_swap
-            extractRenderState
-                    (context, contentMouseX, contentMouseY, deltaTicks);
+            DrawContextHelper.render(this.statusText, context, contentMouseX, contentMouseY, deltaTicks);
         }
-        this.resetButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.cancelButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
-        this.saveButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.resetButton, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.cancelButton, context, contentMouseX, contentMouseY, deltaTicks);
+        DrawContextHelper.render(this.saveButton, context, contentMouseX, contentMouseY, deltaTicks);
 
         this.themeSelector.renderPopup(context, popupMouseX, popupMouseY, deltaTicks);
         this.preview.renderPopups(context, popupMouseX, popupMouseY, deltaTicks);
         nextLayer(context);
-        this.swatchWidget.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.swatchWidget, context, mouseX, mouseY, deltaTicks);
         previousLayer(context);
-        if (this.previewDialog.visible) {
+        if (WidgetVisibility.isVisible(this.previewDialog)) {
             this.previewDialog.setPosition(centered(this.width, this.previewDialog.getWidth()),
                     centered(this.height, this.previewDialog.getHeight()));
             nextLayer(context);
-            this.previewDialog.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.previewDialog, context, mouseX, mouseY, deltaTicks);
             previousLayer(context);
         }
     }
@@ -951,48 +926,21 @@ public final class WidgetThemeConfigScreen extends MovementAllowedScreen {
     private void renderEditor(GuiGraphicsExtractor context, Rect editor, int mouseX, int mouseY, float deltaTicks) {
         context.fill(editor.x(), editor.y(), editor.right(), editor.bottom(), getColor(PANEL_BACKGROUND));
         renderOutline(context, editor.x(), editor.y(), editor.width(), editor.height(), getColor(BORDER));
-        this.keyText.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        this.keyLine.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.keyText, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.keyLine, context, mouseX, mouseY, deltaTicks);
         if (this.selectedKey == null) {
-            this.hintText.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.hintText, context, mouseX, mouseY, deltaTicks);
             return;
         }
-        this.resetKeyButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.resetKeyButton, context, mouseX, mouseY, deltaTicks);
         if (this.selectedKey.isBoolean()) {
-            this.booleanToggle.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.booleanToggle, context, mouseX, mouseY, deltaTicks);
             return;
         }
-        this.colorButton.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        this.argbField.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        this.alphaLabel.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        this.alphaSlider.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.colorButton, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.argbField, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.alphaLabel, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.alphaSlider, context, mouseX, mouseY, deltaTicks);
     }
 
     // ------------------------------------------------------------------ the theme dropdown

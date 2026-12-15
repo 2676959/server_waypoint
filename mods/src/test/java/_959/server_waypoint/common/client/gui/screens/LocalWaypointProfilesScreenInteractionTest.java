@@ -1,5 +1,6 @@
 package _959.server_waypoint.common.client.gui.screens;
 
+import _959.server_waypoint.common.client.gui.widgets.WidgetVisibility;
 import _959.server_waypoint.common.client.WaypointClientMod;
 import _959.server_waypoint.common.client.gui.TestFont;
 import _959.server_waypoint.common.client.gui.widgets.SettingsListWidget;
@@ -175,10 +176,10 @@ class LocalWaypointProfilesScreenInteractionTest {
     void footerOffersAChoiceBeforeAWorldFingerprintResolves() throws Exception {
         var profiles = client.localProfiles();
         String dimension = "minecraft:overworld";
-        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(12, dimension, List.of(dimension),
+        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(12L, dimension, List.of(dimension),
                 dimension, false));
         profiles.rememberFingerprint(survival);
-        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(13, dimension, List.of(dimension),
+        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(13L, dimension, List.of(dimension),
                 dimension, false));
         var footer = new WaypointManagerFooter(new TestFont(), client, () -> closed = true);
         footer.refresh(calculateLayoutGeometry(320, 240), false, "test", null);
@@ -238,11 +239,11 @@ class LocalWaypointProfilesScreenInteractionTest {
     @Test
     void bindingButtonFollowsTheSelectedProfileAndLateEvidence() throws Exception {
         var profiles = client.localProfiles();
-        var fingerprint = new LocalWaypointFingerprint(12, "minecraft:overworld", List.of("minecraft:overworld"),
+        var fingerprint = new LocalWaypointFingerprint(12L, "minecraft:overworld", List.of("minecraft:overworld"),
                 "minecraft:overworld", false);
         profiles.joinMultiplayer(account, "test", fingerprint);
         profiles.rememberFingerprint(original);
-        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(13, "minecraft:overworld",
+        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(13L, "minecraft:overworld",
                 List.of("minecraft:overworld"), "minecraft:overworld", false));
         profiles.rememberFingerprint(survival);
         profiles.joinMultiplayer(account, "test", fingerprint);
@@ -267,7 +268,7 @@ class LocalWaypointProfilesScreenInteractionTest {
         assertEquals(Component.translatable("waypoint.profile.fingerprint.binding_saved"), button.getMessage());
         assertFalse(button.active);
 
-        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(14, "minecraft:overworld",
+        profiles.joinMultiplayer(account, "test", new LocalWaypointFingerprint(14L, "minecraft:overworld",
                 List.of("minecraft:overworld"), "minecraft:overworld", false));
         assertTrue(profiles.needsFingerprintChoice());
         var unmatched = new LocalWaypointProfilesScreen(client, () -> { });
@@ -277,14 +278,14 @@ class LocalWaypointProfilesScreenInteractionTest {
         var pending = unmatched.rememberFingerprintButton();
         assertEquals(Component.translatable("waypoint.profile.fingerprint.select_to_bind"), pending.getMessage());
         assertTrue(unmatched.children().contains(pending));
-        assertTrue(pending.visible);
+        assertTrue(WidgetVisibility.isVisible(pending));
         assertFalse(pending.active);
     }
 
     @Test
     void lateWorldEvidenceShowsTheSelectionPromptOnTheOpenScreen() throws Exception {
         var profiles = client.localProfiles();
-        var fingerprint = new LocalWaypointFingerprint(12, "minecraft:overworld", List.of("minecraft:overworld"),
+        var fingerprint = new LocalWaypointFingerprint(12L, "minecraft:overworld", List.of("minecraft:overworld"),
                 "minecraft:overworld", false);
         profiles.joinMultiplayer(account, "test", fingerprint);
         profiles.observeFingerprint("id:worldinfo", "first-world");
@@ -303,7 +304,7 @@ class LocalWaypointProfilesScreenInteractionTest {
 
         assertEquals(Component.translatable("waypoint.profile.fingerprint.select_to_bind"), button.getMessage());
         assertTrue(open.children().contains(button));
-        assertTrue(button.visible);
+        assertTrue(WidgetVisibility.isVisible(button));
         assertFalse(button.active);
         var choose = open.row(original).use();
         assertTrue(open.children().contains(choose));

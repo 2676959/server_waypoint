@@ -6,7 +6,7 @@ import _959.server_waypoint.common.util.MathHelper;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Renderable;
+import _959.server_waypoint.common.client.gui.render.GuiRenderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -23,7 +23,7 @@ import static _959.server_waypoint.common.client.gui.render.WidgetThemeVariable.
 /**
  * A discrete slider with a color gradient background.
  * */
-public abstract class AbstractColorBgSlider implements LayoutElement, Renderable, GuiEventListener {
+public abstract class AbstractColorBgSlider implements LayoutElement, GuiRenderable, GuiEventListener {
     private final float sliderHalfWidth;
     private final float unitLength;
     private final int maxLevel;

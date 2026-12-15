@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.api.ColorPickerCallback;
 import _959.server_waypoint.common.client.gui.api.Colorable;
 import _959.server_waypoint.common.client.gui.layout.Padding;
@@ -421,7 +422,7 @@ public class SwatchWidget extends ShiftableClickableWidget implements Colorable,
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         //? if >= 1.21.9 {
-        return this.focused.keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
+        return this.focused.keyPressed(new KeyEvent(keyCode, scanCode, modifiers/*? if >=26.4 {*//*, false *//*?}*/));
         //?} else {
         /*return this.focused.keyPressed(keyCode, scanCode, modifiers);
         *///?}
@@ -475,10 +476,7 @@ public class SwatchWidget extends ShiftableClickableWidget implements Colorable,
                     WidgetThemeManager.getColor(POPUP_BACKGROUND));
             renderOutline(context, x, y, this.width + paddingWidth, this.height + paddingHeight,
                     WidgetThemeManager.getColor(BORDER));
-            this.mainLayout.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(this.mainLayout, context, mouseX, mouseY, deltaTicks);
         }
     }
 

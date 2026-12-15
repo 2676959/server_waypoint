@@ -4,10 +4,10 @@ import _959.server_waypoint.common.client.gui.layout.Shiftable;
 
 import java.util.function.Consumer;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Renderable;
+import _959.server_waypoint.common.client.gui.render.GuiRenderable;
 import net.minecraft.client.gui.layouts.LayoutElement;
 
-public abstract class ShiftableWidget implements LayoutElement, Shiftable, Renderable {
+public abstract class ShiftableWidget implements LayoutElement, Shiftable, GuiRenderable {
     private int x;
     private int y;
     private int shiftedX;

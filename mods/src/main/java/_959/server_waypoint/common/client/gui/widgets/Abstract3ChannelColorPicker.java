@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.api.ColorPickerCallback;
 import _959.server_waypoint.common.client.gui.api.Colorable;
 
@@ -215,18 +216,9 @@ public abstract class Abstract3ChannelColorPicker<T extends Abstract3ChannelColo
     //$ render_widget_method_swap
     extractWidgetRenderState
             (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        this.slider0.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        this.slider1.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        this.slider2.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.slider0, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.slider1, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.slider2, context, mouseX, mouseY, deltaTicks);
     }
 
     @Override

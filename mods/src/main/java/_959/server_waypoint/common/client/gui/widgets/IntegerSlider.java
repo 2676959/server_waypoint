@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.VerticalAlignment;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.Font;
@@ -194,14 +195,8 @@ public class IntegerSlider extends ShiftableClickableWidget implements VerticalA
     extractWidgetRenderState
             (GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         this.syncActiveState();
-        this.slider.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
-        this.integerField.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.slider, context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.integerField, context, mouseX, mouseY, deltaTicks);
     }
 
     @Override

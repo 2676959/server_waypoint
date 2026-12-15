@@ -36,7 +36,7 @@ public class XaerosWorldMapWaypointMixin implements XaerosWorldMapWaypointAccess
         if (font.width(symbol) <= maxWidth) {
             return symbol;
         }
-        return font.substrByWidth(FormattedText.of(symbol), maxWidth).getString();
+        return font.substrByWidth(FormattedText.of(symbol), maxWidth).getString(/*? if >=26.4 {*//*symbol.length()*//*?}*/);
     }
 
     @Override

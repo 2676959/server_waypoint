@@ -262,7 +262,14 @@ public class SuggestingTextInput extends EditBox implements Shiftable, Expandabl
         this.updateSuggestions();
     }
 
+    //? if >=26.4 {
+    /*@Override
+    public final void extractWidgetRenderState(GuiGraphicsExtractor context) {
+        extractWidgetRenderState(context, context.mouseX(), context.mouseY(), context.partialTicks());
+    }
+    *///?} else {
     @Override
+    //?}
     public void
     //$ render_widget_method_swap
     extractWidgetRenderState
@@ -272,10 +279,14 @@ public class SuggestingTextInput extends EditBox implements Shiftable, Expandabl
     }
 
     public void renderTextField(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+        //? if >=26.4 {
+        /*super.extractWidgetRenderState(context);
+        *///?} else {
         super.
         //$ render_widget_method_swap
         extractWidgetRenderState
         (context, mouseX, mouseY, deltaTicks);
+        //?}
         this.renderInlineSuggestion(context);
     }
 
@@ -413,7 +424,7 @@ public class SuggestingTextInput extends EditBox implements Shiftable, Expandabl
             return true;
         }
         //? if >= 1.21.9 {
-        boolean handled = super.keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
+        boolean handled = super.keyPressed(new KeyEvent(keyCode, scanCode, modifiers/*? if >=26.4 {*//*, false *//*?}*/));
         //?} else {
         /*boolean handled = super.keyPressed(keyCode, scanCode, modifiers);
         *///?}

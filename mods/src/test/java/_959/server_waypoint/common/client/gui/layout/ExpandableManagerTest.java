@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Renderable;
+import _959.server_waypoint.common.client.gui.render.GuiRenderable;
 import net.minecraft.client.gui.layouts.LayoutElement;
 import org.junit.jupiter.api.Test;
 
@@ -260,7 +260,7 @@ class ExpandableManagerTest {
         }
     }
 
-    private static class RenderableTestElement extends TestElement implements Renderable {
+    private static class RenderableTestElement extends TestElement implements GuiRenderable {
         private RenderableTestElement(int x, int y, int width, int height) {
             super(x, y, width, height);
         }

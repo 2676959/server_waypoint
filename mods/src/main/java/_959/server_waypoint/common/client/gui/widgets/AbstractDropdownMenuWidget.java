@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.api.PopupOwner;
 import _959.server_waypoint.common.client.gui.layout.Expandable;
 import _959.server_waypoint.common.client.gui.layout.LayoutFlow;
@@ -143,10 +144,7 @@ public abstract class AbstractDropdownMenuWidget extends ShiftableClickableWidge
         arrow.setPosition(right - ARROW_RIGHT_PADDING - arrow.getWidth(), this.getY() + textTop);
         context.enableScissor(left, this.getY() + 1, right - 1, this.getY() + this.getHeight() - 1);
         try {
-            arrow.
-            //$ render_method_swap
-            extractRenderState
-                    (context, mouseX, mouseY, deltaTicks);
+            DrawContextHelper.render(arrow, context, mouseX, mouseY, deltaTicks);
         } finally {
             context.disableScissor();
         }
@@ -481,10 +479,7 @@ public abstract class AbstractDropdownMenuWidget extends ShiftableClickableWidge
             int itemMouseY = overScrollbar ? NO_MOUSE : mouseY;
             for (int i : this.visibleMenuItemIndexes(this.selectedMenuItemIndex)) {
                 AbstractMenuItem menuItem = this.menuItems.get(i);
-                menuItem.
-                //$ render_method_swap
-                extractRenderState
-                        (context, itemMouseX, itemMouseY, deltaTicks);
+                DrawContextHelper.render(menuItem, context, itemMouseX, itemMouseY, deltaTicks);
             }
             this.renderScrollIndicator(context);
         } finally {
@@ -699,7 +694,7 @@ public abstract class AbstractDropdownMenuWidget extends ShiftableClickableWidge
     private int countDisplayedMenuItems(int selectedMenuItemIndex) {
         int count = 0;
         for (int i = 0; i < this.menuItems.size(); i++) {
-            if (i != selectedMenuItemIndex && this.menuItems.get(i).visible) {
+            if (i != selectedMenuItemIndex && WidgetVisibility.isVisible(this.menuItems.get(i))) {
                 count++;
             }
         }
@@ -707,13 +702,13 @@ public abstract class AbstractDropdownMenuWidget extends ShiftableClickableWidge
     }
 
     private boolean isMenuItemDisplayed(int itemIndex) {
-        return itemIndex != this.selectedMenuItemIndex && this.menuItems.get(itemIndex).visible;
+        return itemIndex != this.selectedMenuItemIndex && WidgetVisibility.isVisible(this.menuItems.get(itemIndex));
     }
 
     private List<Integer> displayedMenuItemIndexes(int selectedIndex) {
         List<Integer> indexes = new ArrayList<>();
         for (int i = 0; i < this.menuItems.size(); i++) {
-            if (i != selectedIndex && this.menuItems.get(i).visible) {
+            if (i != selectedIndex && WidgetVisibility.isVisible(this.menuItems.get(i))) {
                 indexes.add(i);
             }
         }

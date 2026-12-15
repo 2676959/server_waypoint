@@ -269,9 +269,9 @@ class WaypointListWidgetSessionStateTest {
         assertTrue(list.getScrollY() > 0);
         list.mouseReleased(151, 55, InputConstants.MOUSE_BUTTON_LEFT);
 
-        list.visible = false;
+        WidgetVisibility.setVisible(list, false);
         assertFalse(list.isMouseOver(151, 50));
-        list.visible = true;
+        WidgetVisibility.setVisible(list, true);
         list.active = false;
         assertFalse(list.isMouseOver(151, 50));
         list.active = true;

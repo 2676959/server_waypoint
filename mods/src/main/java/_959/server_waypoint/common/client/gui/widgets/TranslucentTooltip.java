@@ -1,6 +1,7 @@
 //~ gui_graphics_26
 package _959.server_waypoint.common.client.gui.widgets;
 
+import _959.server_waypoint.common.client.gui.render.DrawContextHelper;
 import _959.server_waypoint.common.client.gui.layout.Padding;
 import _959.server_waypoint.common.client.gui.layout.VisualBounds;
 import _959.server_waypoint.common.client.gui.render.WidgetThemeManager;
@@ -95,9 +96,6 @@ public final class TranslucentTooltip extends ShiftableWidget implements Padding
         context.fill(x, y, x + width, y + height, WidgetThemeManager.getColor(WidgetThemeVariable.POPUP_BACKGROUND));
         renderOutline(context, x, y, width, height, WidgetThemeManager.getColor(WidgetThemeVariable.BORDER));
         this.text.setPosition(this.getX(), this.getY());
-        this.text.
-        //$ render_method_swap
-        extractRenderState
-                (context, mouseX, mouseY, deltaTicks);
+        DrawContextHelper.render(this.text, context, mouseX, mouseY, deltaTicks);
     }
 }

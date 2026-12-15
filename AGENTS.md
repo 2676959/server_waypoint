@@ -67,6 +67,7 @@ Configured in the `stonecutter { ... }` blocks under `mods/*.gradle.kts`.
 - `payload_s2c_registry_swap`: `clientboundPlay` when `current.version >=26`; otherwise `playS2C`.
 - `payload_c2s_registry_swap`: `serverboundPlay` when `current.version >=26`; otherwise `playC2S`.
 - `resource_location_type_swap`: `ResourceLocation` when `current.version <1.21.11`; otherwise `Identifier`.
+- `dimension_argument_type_swap` uses `ResourceKey<Level>` from 26.4 and the resource location type on earlier versions.
 - `mouseScrolled_swap`: `mouseScrolled($1, $2, $3)` when `current.version <=1.20.1` in the regular Fabric/Forge/NeoForge scripts; otherwise `mouseScrolled($1, $2, $3, $4)`. The unobfuscated Fabric and legacy NeoGradle scripts always use the four-argument form.
 
 ## Replacements
