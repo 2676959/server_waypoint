@@ -4,6 +4,12 @@
 
 4.1.1 keeps the client, server and Velocity protocols used by 4.1.0.
 
+### Minecraft 26.4
+
+- Added Fabric and Forge builds for Minecraft 26.4. The Paper plugin now covers 26.2–26.4 on Paper, Folia and Purpur. The Velocity plugin also supports 26.4 backends.
+- On Minecraft 26.4, VoxelMap-Updated integration is available only on Fabric.
+- NeoForge support remains at 26.3. We deferred the 26.4 build because NeoForge hits the ASM 9.11 operation limit when transforming the `GuiMap` class in Xaero's World Map.
+
 ### Fixes
 
 - Each singleplayer save now has its own Private waypoint cache. Worlds with matching list names and revisions could previously show each other's waypoints.

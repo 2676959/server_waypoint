@@ -2,6 +2,8 @@
 
 ## Server Waypoint 4.1.1
 
+- Added Minecraft 26.4 support for Fabric, Forge, Paper, Folia, Purpur and Velocity. NeoForge support remains at 26.3.
+- On Minecraft 26.4, VoxelMap-Updated integration is available only on Fabric.
 - Fixed Private waypoints appearing in the wrong singleplayer world. Hidden and collapsed Private lists now stay that way when you reconnect or switch servers.
 - Fixed Shared edits arriving out of order on Folia when another player changed the same list.
 - Fixed waypoint markers disappearing after repeatedly hiding and showing them.
