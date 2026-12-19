@@ -7,6 +7,7 @@ import java.nio.file.StandardCopyOption
 import java.util.zip.GZIPInputStream
 
 plugins {
+    id("java")
     id("net.minecraftforge.renamer")
     id("net.minecraftforge.gradle")
     id("net.minecraftforge.jarjar")

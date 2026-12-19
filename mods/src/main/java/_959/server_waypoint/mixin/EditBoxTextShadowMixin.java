@@ -26,7 +26,7 @@ public abstract class EditBoxTextShadowMixin {
     // same field into 1.21-1.21.5 (from 21.0.106-beta) and passes it to the placeholder draw as well.
     //? if >= 1.21.6 || (neoforge && >= 1.21) {
     @ModifyExpressionValue(
-            method = /*? >= 26 {*/ "extractWidgetRenderState" /*?} else {*//* "renderWidget" *//*?}*/,
+            method = /*? if >= 26 {*/ "extractWidgetRenderState" /*?} else {*//* "renderWidget" *//*?}*/,
             at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/components/EditBox;textShadow:Z", opcode = Opcodes.GETFIELD))
     private boolean sw$themeTextShadow(boolean original) {
         return sw$resolveTextShadow(this, original);
@@ -35,7 +35,7 @@ public abstract class EditBoxTextShadowMixin {
 
     // Vanilla's placeholder ignores its textShadow field, even on recent versions.
     //? if >= 1.21.6 {
-    @WrapOperation(method = /*? >= 26 {*/ "extractWidgetRenderState" /*?} else {*//* "renderWidget" *//*?}*/,
+    @WrapOperation(method = /*? if >= 26 {*/ "extractWidgetRenderState" /*?} else {*//* "renderWidget" *//*?}*/,
             at = @At(value = "INVOKE", target =
                     //? if >= 26 {
                     "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V"
@@ -46,7 +46,7 @@ public abstract class EditBoxTextShadowMixin {
     private void sw$themePlaceholder(GuiGraphicsExtractor graphics, Font font, Component text,
                                     int x, int y, int color, Operation<Void> original) {
         if ((Object) this instanceof SuggestingTextInput) {
-            graphics./*? >= 26 {*/text/*?} else {*//*drawString*//*?}*/(font, text, x, y, color, sw$resolveTextShadow(this, true));
+            graphics./*? if >= 26 {*/text/*?} else {*//*drawString*//*?}*/(font, text, x, y, color, sw$resolveTextShadow(this, true));
         } else {
             original.call(graphics, font, text, x, y, color);
         }
