@@ -1,5 +1,18 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            // Resolve the settings plugin without the separate Stonecutter marker POM.
+            if (requested.id.id == "dev.kikugie.stonecutter" && requested.version != null) {
+                useModule("dev.kikugie:stonecutter:${requested.version}")
+            }
+        }
+    }
+
     repositories {
+        maven("https://maven.kikugie.dev/releases") {
+            name = "KikuGie Releases"
+            content { includeModule("dev.kikugie", "stonecutter") }
+        }
         mavenCentral()
         gradlePluginPortal()
         maven("https://maven.fabricmc.net/") { name = "Fabric" }
@@ -7,7 +20,6 @@ pluginManagement {
         maven("https://maven.neoforged.net/releases/") { name = "NeoForged" }
         maven("https://repo.spongepowered.org/repository/maven-public/") { name = "SpongePowered" }
         maven("https://maven.kikugie.dev/snapshots") { name = "KikuGie Snapshots" }
-        maven("https://maven.kikugie.dev/releases") { name = "KikuGie Releases" }
         maven("https://maven.parchmentmc.org") { name = "ParchmentMC" }
     }
 }
