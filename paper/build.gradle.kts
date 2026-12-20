@@ -82,6 +82,7 @@ tasks.processResources {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("server_waypoint.test.gameVersions", project.property("modrinthGameVersions"))
 }
 
 if (stonecutter.current.version == "1.21.11") {
