@@ -203,6 +203,8 @@
   "server_waypoint.map_mod.voxelmap": "VoxelMap",
   "server_waypoint.config.xaero_default_list_direct_sync": "Sincronizar con el conjunto predeterminado de Xaero",
   "server_waypoint.config.xaero_default_list_direct_sync.tooltip": "Desactivado: sincroniza gui.xaero_default con un conjunto separado del servidor.\n\nActivado: reemplaza el contenido del conjunto predeterminado de Xaero, incluidos tus puntos personales. Se aplica en la próxima sincronización; las demás listas siempre usan conjuntos separados.",
+  "server_waypoint.config.xaero_world_map_icons": "Mostrar iconos de puntos en Xaero's World Map",
+  "server_waypoint.config.xaero_world_map_icons.tooltip": "Muestra el icono de cada punto sincronizado encima de su marcador original.",
   "server_waypoint.config.sync.default_set_warning": "Tus conjuntos personales se conservan. Si Sincronizar con el conjunto predeterminado de Xaero está activado, sincronizar gui.xaero_default reemplaza todos los puntos del conjunto predeterminado.",
   "server_waypoint.config.map_mod.auto_sync": "%s: sincronización automática",
   "server_waypoint.config.map_mod.sync_now": "%s: sincronizar ahora",

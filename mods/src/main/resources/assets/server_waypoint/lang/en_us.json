@@ -193,6 +193,8 @@
   "server_waypoint.map_mod.voxelmap": "VoxelMap",
   "server_waypoint.config.xaero_default_list_direct_sync": "Sync into Xaero's default set",
   "server_waypoint.config.xaero_default_list_direct_sync.tooltip": "Off: sync gui.xaero_default to a separate server-owned set.\n\nOn: replace the contents of Xaero's default set, including personal waypoints. Applies on the next sync; other lists always use separate sets.",
+  "server_waypoint.config.xaero_world_map_icons": "Show waypoint icons on Xaero's World Map",
+  "server_waypoint.config.xaero_world_map_icons.tooltip": "Show each synced waypoint’s saved icon above its original map pin.",
   "server_waypoint.config.sync.default_set_warning": "Your personal sets stay. If Sync into Xaero's default set is On, syncing gui.xaero_default replaces all waypoints in the default set.",
   "server_waypoint.config.map_mod.auto_sync": "%s: auto sync",
   "server_waypoint.config.map_mod.sync_now": "%s: sync now",

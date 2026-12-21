@@ -14,6 +14,7 @@ public class ClientConfig {
     public static final int DEFAULT_VIEW_DISTANCE = 12;
     public static final boolean DEFAULT_AUTO_SYNC_TO_XAEROS_MINIMAP = true;
     public static final boolean DEFAULT_XAERO_DEFAULT_LIST_DIRECT_SYNC = false;
+    public static final boolean DEFAULT_XAERO_WORLD_MAP_ICONS = true;
     public static final boolean DEFAULT_AUTO_SYNC_TO_VOXELMAP = true;
     public static final SyncNotificationMode DEFAULT_SYNC_NOTIFICATION_MODE = SyncNotificationMode.CHAT;
     public static final SyncNotificationMode DEFAULT_WAYPOINT_UPDATE_NOTIFICATION_MODE = SyncNotificationMode.OFF;
@@ -29,6 +30,7 @@ public class ClientConfig {
     @Expose private int viewDistance = DEFAULT_VIEW_DISTANCE;
     @Expose private boolean autoSyncToXaerosMinimap = DEFAULT_AUTO_SYNC_TO_XAEROS_MINIMAP;
     @Expose private boolean xaeroDefaultListDirectSync = DEFAULT_XAERO_DEFAULT_LIST_DIRECT_SYNC;
+    @Expose private boolean xaeroWorldMapIcons = DEFAULT_XAERO_WORLD_MAP_ICONS;
     @Expose private boolean autoSyncToVoxelMap = DEFAULT_AUTO_SYNC_TO_VOXELMAP;
     @Expose private SyncNotificationMode syncNotificationMode = DEFAULT_SYNC_NOTIFICATION_MODE;
     @Expose private SyncNotificationMode waypointUpdateNotificationMode = DEFAULT_WAYPOINT_UPDATE_NOTIFICATION_MODE;
@@ -48,6 +50,7 @@ public class ClientConfig {
     public void setWaypointManagerView(ClientWaypointQuery.View view) { this.waypointManagerView = java.util.Objects.requireNonNull(view); }
 
     public static boolean isXaerosMinimapLoaded = false;
+    public static boolean isXaerosWorldMapLoaded = false;
     public static boolean isVoxelMapLoaded = false;
 
     private ClientConfig() {}
@@ -83,6 +86,14 @@ public class ClientConfig {
 
     public void setXaeroDefaultListDirectSync(boolean directSync) {
         this.xaeroDefaultListDirectSync = directSync;
+    }
+
+    public boolean isXaeroWorldMapIcons() {
+        return xaeroWorldMapIcons;
+    }
+
+    public void setXaeroWorldMapIcons(boolean enabled) {
+        this.xaeroWorldMapIcons = enabled;
     }
 
     public boolean isAutoSyncToVoxelMap() {

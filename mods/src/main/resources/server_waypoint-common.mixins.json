@@ -51,6 +51,7 @@
     "xaeros_minimap.XaerosMinimapWaypointMixin",
     "xaeros_worldmap.XaerosWorldMapWaypointReaderMixin",
     "xaeros_worldmap.XaerosWorldMapWaypointMixin",
+    "xaeros_worldmap.XaerosWorldMapWaypointRendererMixin",
     "xaeros_worldmap.XaeroWorldMapGuiMapMixin",
     "xaeros_worldmap.MapProcessorWorldIdMixin",
     "xaeros_minimap.XaerosMinimapGuiWaypointsMixin"

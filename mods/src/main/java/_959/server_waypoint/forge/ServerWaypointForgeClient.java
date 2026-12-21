@@ -120,6 +120,7 @@ public class ServerWaypointForgeClient {
         }
         clientInitialized = true;
         ClientConfig.isXaerosMinimapLoaded = ModList/*? if < 26 {*//*.get()*//*?}*/.isLoaded("xaerominimap");
+        ClientConfig.isXaerosWorldMapLoaded = ModList/*? if < 26 {*//*.get()*//*?}*/.isLoaded("xaeroworldmap");
         //? if voxelmap && <26 {
         /*ClientConfig.isVoxelMapLoaded = ModList.get().isLoaded("voxelmap");
         *///?} elif voxelmap {

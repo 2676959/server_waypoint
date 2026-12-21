@@ -138,6 +138,7 @@ public class ServerWaypointNeoForgeClient {
         }
         clientInitialized = true;
         ClientConfig.isXaerosMinimapLoaded = ModList.get().isLoaded("xaerominimap");
+        ClientConfig.isXaerosWorldMapLoaded = ModList.get().isLoaded("xaeroworldmap");
         //? if voxelmap {
         ClientConfig.isVoxelMapLoaded = ModList.get().isLoaded("voxelmap");
         //?}

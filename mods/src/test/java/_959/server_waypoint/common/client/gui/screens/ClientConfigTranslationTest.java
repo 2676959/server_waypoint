@@ -74,6 +74,8 @@ class ClientConfigTranslationTest {
             "server_waypoint.map_mod.voxelmap",
             "server_waypoint.config.xaero_default_list_direct_sync",
             "server_waypoint.config.xaero_default_list_direct_sync.tooltip",
+            "server_waypoint.config.xaero_world_map_icons",
+            "server_waypoint.config.xaero_world_map_icons.tooltip",
             "server_waypoint.config.sync.default_set_warning",
             "server_waypoint.config.map_mod.auto_sync",
             "server_waypoint.config.map_mod.auto_sync.tooltip",

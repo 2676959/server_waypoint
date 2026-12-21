@@ -34,6 +34,7 @@ class ClientConfigSettingsTest {
     @AfterEach
     void clearLoadedMapMods() {
         ClientConfig.isXaerosMinimapLoaded = false;
+        ClientConfig.isXaerosWorldMapLoaded = false;
         ClientConfig.isVoxelMapLoaded = false;
     }
 
@@ -51,6 +52,32 @@ class ClientConfigSettingsTest {
         assertFalse(config.isRenderWaypointsUnderF1());
         assertTrue(ClientConfigSettings.allDefault(config, ClientConfigSettings.RENDERING));
         assertTranslation(setting.defaultText(), "server_waypoint.config.off");
+    }
+
+    @Test
+    void worldMapIconsRequireBothXaeroModsAndResetToOnIndependentlyOfSync() {
+        var icons = ClientConfigSettings.XAERO_WORLD_MAP_ICONS;
+        var xaero = Set.of(UploadTarget.XAERO);
+        assertFalse(ClientConfigSettings.forScreen(xaero).contains(icons));
+        ClientConfig.isXaerosWorldMapLoaded = true;
+        assertFalse(ClientConfigSettings.forScreen(Set.of(UploadTarget.VOXELMAP)).contains(icons));
+        ClientConfig.isXaerosMinimapLoaded = true;
+        var settings = ClientConfigSettings.forScreen(xaero);
+        assertTrue(settings.contains(icons));
+        ClientConfig config = GSON.fromJson("{}", ClientConfig.class);
+        assertTrue(icons.get(config));
+        assertTranslation(icons.defaultText(), "server_waypoint.config.on");
+
+        icons.set(config, false);
+        assertFalse(ClientConfigSettings.allDefault(config, settings));
+        ClientConfig restored = GSON.fromJson(GSON.toJson(config), ClientConfig.class);
+        assertFalse(restored.isXaeroWorldMapIcons());
+        assertTrue(restored.isAutoSyncToXaerosMinimap());
+        restored.setAutoSyncToXaerosMinimap(false);
+        icons.reset(restored);
+        assertTrue(restored.isXaeroWorldMapIcons());
+        assertFalse(restored.isAutoSyncToXaerosMinimap());
+        assertFalse(restored.isXaeroDefaultListDirectSync());
     }
 
     @Test

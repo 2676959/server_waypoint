@@ -29,6 +29,7 @@ public class ServerWaypointFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientConfig.isXaerosMinimapLoaded = FabricLoader.getInstance().isModLoaded("xaerominimap");
+        ClientConfig.isXaerosWorldMapLoaded = FabricLoader.getInstance().isModLoaded("xaeroworldmap");
         ClientConfig.isVoxelMapLoaded = FabricLoader.getInstance().isModLoaded("voxelmap");
         keyBinding = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "server_waypoint.waypoint_manager_gui.keybind",

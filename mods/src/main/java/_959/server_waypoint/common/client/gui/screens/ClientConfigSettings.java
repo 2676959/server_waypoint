@@ -99,6 +99,12 @@ final class ClientConfigSettings {
             ClientConfig::isXaeroDefaultListDirectSync,
             ClientConfig::setXaeroDefaultListDirectSync
     );
+    static final BooleanSetting XAERO_WORLD_MAP_ICONS = new BooleanSetting(
+            SettingText.of("xaero_world_map_icons"),
+            ClientConfig.DEFAULT_XAERO_WORLD_MAP_ICONS,
+            ClientConfig::isXaeroWorldMapIcons,
+            ClientConfig::setXaeroWorldMapIcons
+    );
     static final EnumSetting<SyncNotificationMode> SYNC_NOTIFICATIONS = new EnumSetting<>(
             SettingText.of("sync_notifications"),
             ClientConfig.DEFAULT_SYNC_NOTIFICATION_MODE,
@@ -124,6 +130,16 @@ final class ClientConfigSettings {
         };
     }
 
+    static List<BooleanSetting> mapModSettings(UploadTarget target) {
+        BooleanSetting sync = autoSync(target);
+        if (target != UploadTarget.XAERO) {
+            return List.of(sync);
+        }
+        return ClientConfig.isXaerosWorldMapLoaded
+                ? List.of(sync, XAERO_DEFAULT_LIST_DIRECT_SYNC, XAERO_WORLD_MAP_ICONS)
+                : List.of(sync, XAERO_DEFAULT_LIST_DIRECT_SYNC);
+    }
+
     static String mapModNameKey(UploadTarget target) {
         return switch (target) {
             case XAERO -> "server_waypoint.map_mod.xaeros_minimap";
@@ -138,10 +154,7 @@ final class ClientConfigSettings {
         settings.add(SYNC_NOTIFICATIONS);
         for (UploadTarget target : MAP_MODS) {
             if (installedMapMods.contains(target)) {
-                settings.add(autoSync(target));
-                if (target == UploadTarget.XAERO) {
-                    settings.add(XAERO_DEFAULT_LIST_DIRECT_SYNC);
-                }
+                settings.addAll(mapModSettings(target));
             }
         }
         return List.copyOf(settings);

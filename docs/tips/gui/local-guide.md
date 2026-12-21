@@ -1208,6 +1208,12 @@ Composite widgets must forward all relevant behavior to their children: position
 The world renderer reads `ClientConfig.isRenderWaypointsUnderF1()` each frame, so both a toggle
 and a reset apply immediately; the option never bypasses loading-screen suppression.
 
+Both the Map mods rows and Reset All use `ClientConfigSettings.mapModSettings` for each installed
+integration. With Xaero’s Minimap and World Map installed, `XAERO_WORLD_MAP_ICONS` defaults to on.
+It controls synced marker icons independently of auto-sync and in-world waypoint rendering.
+The icon sits above the original pin with a three-pixel gap at normal scale. Xaero keeps drawing
+the pin and its initials whether the icon is visible or hidden.
+
 Use `SettingsListWidget` for a scrollable panel of settings. It holds `SettingsListWidget.Header`
 entries (a title followed by a line); `SettingsListWidget.Row` entries: a label, a control, an
 optional muted unit (`suffix`),

@@ -90,6 +90,8 @@ Map mods are optional and go on your client alongside Server Waypoint:
 
 On multiplayer servers, automatic sync keeps shared waypoints up to date. Your personal map waypoints are kept separately. In singleplayer, opening a world does not automatically replace the map's saved waypoints; use **Sync now** in client settings when you want a full refresh. Synced waypoints can be edited through Server Waypoint's screens.
 
+Xaero's World Map shows the saved icon above each synced waypoint pin by default. Turn off **Show waypoint icons on Xaero's World Map** under **Client settings → Map mods** to hide the icons and keep the original pins.
+
 **Xaero's default waypoint set:** `gui.xaero_default` is the translation key and internal name of Xaero's Minimap's **Default** set. Uploading that set creates a Server Waypoint list named `gui.xaero_default`. In 4.0.0, syncing this list back creates a separate server-owned set; it does not merge into your personal Default set.
 
 To copy your map waypoints to the server, run `/wp upload xaero` or `/wp upload voxelmap`. Upload needs permission from the administrator. A normal upload adds missing waypoints and keeps the server's version when there is a conflict. See the [upload guide](docs/tips/server-guide.md#uploading-from-client-map-mods) before using overwrite or delete options.

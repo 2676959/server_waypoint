@@ -203,6 +203,8 @@
   "server_waypoint.map_mod.voxelmap": "VoxelMap",
   "server_waypoint.config.xaero_default_list_direct_sync": "סנכרון לקבוצת ברירת המחדל של Xaero",
   "server_waypoint.config.xaero_default_list_direct_sync.tooltip": "כבוי: סנכרון gui.xaero_default לקבוצה נפרדת בבעלות השרת.\n\nפעיל: החלפת תוכן קבוצת ברירת המחדל של Xaero, כולל נקודות אישיות. השינוי חל בסנכרון הבא; רשימות אחרות תמיד משתמשות בקבוצות נפרדות.",
+  "server_waypoint.config.xaero_world_map_icons": "הצגת סמלי נקודות ציון במפת העולם של Xaero",
+  "server_waypoint.config.xaero_world_map_icons.tooltip": "הצגת הסמל השמור של כל נקודת ציון מסונכרנת מעל לסמן המקורי שלה במפה.",
   "server_waypoint.config.sync.default_set_warning": "הקבוצות האישיות שלך נשמרות. אם סנכרון לקבוצת ברירת המחדל של Xaero פעיל, סנכרון gui.xaero_default מחליף את כל הנקודות בקבוצת ברירת המחדל.",
   "server_waypoint.config.map_mod.auto_sync": "%s: סנכרון אוטומטי",
   "server_waypoint.config.map_mod.sync_now": "%s: סנכרון עכשיו",

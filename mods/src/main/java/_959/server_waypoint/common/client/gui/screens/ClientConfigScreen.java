@@ -508,9 +508,8 @@ public class ClientConfigScreen extends MovementAllowedScreen {
                     .tooltip(() -> Component.translatable("server_waypoint.config.map_mod.not_installed.tooltip", name)));
             return false;
         }
-        entries.add(this.createSettingRow(ClientConfigSettings.autoSync(target)));
-        if (target == UploadTarget.XAERO) {
-            entries.add(this.createSettingRow(ClientConfigSettings.XAERO_DEFAULT_LIST_DIRECT_SYNC));
+        for (var setting : ClientConfigSettings.mapModSettings(target)) {
+            entries.add(this.createSettingRow(setting));
         }
         MapModControls controls = this.createMapModControls(target, name, integration.orElseThrow());
         entries.add(new SettingsListWidget.Row(
