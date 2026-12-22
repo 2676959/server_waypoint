@@ -6,4 +6,5 @@ The runner keeps isolated worlds and evidence per attempt. See its runbook for p
 
 ## Validation
 
+- [Waypoint list recreation in live multiplayer](validation/2026-12-22-waypoint-list-recreation.md)
 - [Extracted runner and 15-profile validation](validation/2026-10-07-reusable-runner.md)
