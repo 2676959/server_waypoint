@@ -50,8 +50,9 @@ final class PaperDialogs implements Listener {
         var body = screen.body().stream().map(line -> DialogBody.plainMessage(render(player, line), 240)).toList();
         var base = DialogBase.builder(render(player, screen.title())).pause(false).canCloseWithEscape(true)
                 .body(body).inputs(inputs).build();
-        var type = DialogType.multiAction(screen.buttons().stream().map(b -> button(player, b)).toList(),
-                button(player, screen.exit()), 1);
+        var exit = button(player, screen.exit());
+        DialogType type = screen.buttons().isEmpty() ? DialogType.notice(exit)
+                : DialogType.multiAction(screen.buttons().stream().map(b -> button(player, b)).toList(), exit, 1);
         player.showDialog(Dialog.create(factory -> factory.empty().base(base).type(type)));
     }
 

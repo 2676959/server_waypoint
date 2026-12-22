@@ -35,10 +35,15 @@ public final class WaypointDialogs<P> {
         BROWSE("wp.menu.browse"), SEARCH("wp.search"), ADD("wp.add.waypoint"), NEW_LIST("wp.new_list"),
         DIMENSION("wp.dimensions.title"), LIST("wp.menu.list"), ALL("wp.all"), DETAILS("wp.help.topic.details"),
         PREVIOUS("wp.page.previous"), NEXT("wp.page.next"), SORT("wp.sort"), CLEAR("wp.search.clear_search"),
+        EDIT_LIST("wp.dialog.edit_list"), REMOVE_LIST("wp.list.remove"),
+        EDIT("wp.dialog.edit_waypoint"), REMOVE("wp.action.remove"), ADVANCED("wp.dialog.advanced"),
+        SAVE("wp.dialog.save"), CANCEL("wp.dialog.cancel"), CONFIRM("wp.action.remove"),
+        DISCARD("wp.dialog.discard"), KEEP("wp.dialog.keep"), RELOAD("wp.menu.reload"),
+        BACK_LIST("wp.dialog.back_list"), CONTINUE("wp.dialog.next"),
         NAVIGATE("wp.action.navigate"), TELEPORT("wp.action.teleport"),
         SERVERS("wp.remote.choose"), BACK("wp.action.back"), CLOSE("wp.dialog.close");
 
-        private final String label;
+        final String label;
 
         Action(String label) {
             this.label = label;
@@ -114,6 +119,11 @@ public final class WaypointDialogs<P> {
     }
 
     public record Selection(Page page, Action action, Map<Field, String> values, @Nullable View destination) {
+        public boolean creating() {
+            return action == Action.ADD || action == Action.NEW_LIST
+                    || destination instanceof WaypointEditor.Route route && route.request().creating();
+        }
+
         public String search() {
             return values.getOrDefault(Field.SEARCH, "");
         }
@@ -138,6 +148,15 @@ public final class WaypointDialogs<P> {
     }
 
     private void display(P player, Page page, Access access) {
+        display(player, collection(page, access));
+    }
+
+    public Screen collection(P player, Page page) {
+        Access access = permissions.apply(player);
+        return collection(access.allows(page) ? page : Page.PICKER, access);
+    }
+
+    private Screen collection(Page page, Access access) {
         List<Component> body = new ArrayList<>();
         if (page == Page.REMOTE && access.remoteTravelBlocked()) {
             body.add(translatable("wp.dialog.remote_stale"));
@@ -145,7 +164,7 @@ public final class WaypointDialogs<P> {
         if (page == Page.PRIVATE && !access.privateList() && !access.privateAdd()) {
             body.add(translatable("wp.dialog.private_command"));
         }
-        display(player, new Screen(page, null, body, access.choices(page).stream().map(Button::new).toList()));
+        return new Screen(page, null, body, access.choices(page).stream().map(Button::new).toList());
     }
 
     public void display(P player, Screen screen) {
@@ -178,7 +197,8 @@ public final class WaypointDialogs<P> {
         if (!access.allows(page)) {
             display(player, Page.PICKER, access);
         } else if (screen.view() != null) {
-            if (!access.choices(page).contains(Action.BROWSE) || button.destination() == null) {
+            boolean creating = button.destination() instanceof WaypointEditor.Route route && route.request().creating();
+            if (button.destination() == null || !access.choices(page).contains(creating ? Action.ADD : Action.BROWSE)) {
                 display(player, page, access);
             } else {
                 execute.accept(player, new Selection(page, action, Map.copyOf(values), button.destination()));

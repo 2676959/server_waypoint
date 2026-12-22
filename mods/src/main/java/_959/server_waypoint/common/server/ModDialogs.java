@@ -15,6 +15,8 @@ import net.minecraft.server.dialog.CommonDialogData;
 import net.minecraft.server.dialog.DialogAction;
 import net.minecraft.server.dialog.Input;
 import net.minecraft.server.dialog.MultiActionDialog;
+import net.minecraft.server.dialog.NoticeDialog;
+import net.minecraft.server.dialog.Dialog;
 import net.minecraft.server.dialog.action.CustomAll;
 import net.minecraft.server.dialog.body.DialogBody;
 import net.minecraft.server.dialog.body.PlainMessage;
@@ -48,8 +50,10 @@ final class ModDialogs {
                 new PlainMessage(render(player, line), 240)).toList();
         var base = new CommonDialogData(render(player, screen.title()), Optional.empty(), true, false,
                 DialogAction.CLOSE, body, inputs);
-        var dialog = new MultiActionDialog(base, screen.buttons().stream().map(b -> button(player, b)).toList(),
-                Optional.of(button(player, screen.exit())), 1);
+        var exit = button(player, screen.exit());
+        Dialog dialog = screen.buttons().isEmpty() ? new NoticeDialog(base, exit)
+                : new MultiActionDialog(base, screen.buttons().stream().map(b -> button(player, b)).toList(),
+                        Optional.of(exit), 1);
         player.connection.send(new ClientboundShowDialogPacket(Holder.direct(dialog)));
     }
 

@@ -32,7 +32,7 @@ import static net.kyori.adventure.text.Component.translatable;
 
 /** Built inside the current collection scope. Only immutable routes survive the request. */
 public final class WaypointBrowser {
-    public sealed interface View permits Dimensions, Lists, Results, Sort, Details {
+    public sealed interface View permits Dimensions, Lists, Results, Sort, Details, WaypointEditor.Route {
         default String search() {
             return "";
         }
@@ -124,10 +124,13 @@ public final class WaypointBrowser {
                 buttons.add(new Button(Action.LIST, label, new Results(here, view.dimension, list.name(), ListQuery.DEFAULT)));
             }
         }
+        if (!dims.isUnloaded(view.dimension) && dims.viewer().can(Viewer.Permission.ADD)) {
+            buttons.add(new Button(Action.NEW_LIST, new WaypointEditor.Request(Action.NEW_LIST, view.dimension, null, null, here)));
+        }
         controls(page, lists.size(), next -> new Lists(view.back, view.dimension, next), view.back);
     }
 
-    private static String identifier(String id) {
+    static String identifier(String id) {
         return id.isBlank() ? "\"" + id + "\"" : id;
     }
 
@@ -172,6 +175,22 @@ public final class WaypointBrowser {
         buttons.add(new Button(Action.SEARCH, here));
         if (filter.searching()) buttons.add(new Button(Action.CLEAR, here.with(filter.withSearch(""))));
         buttons.add(new Button(Action.SORT, new Sort(here)));
+        if (view.list != null && !dims.isUnloaded(view.dimension)) {
+            var manager = files.getWaypointFileManager(view.dimension);
+            var list = manager == null ? null : manager.getWaypointListByName(view.list);
+            if (list != null) {
+                body.add(name(list.displayName(), list.name()));
+                if (viewer.can(Viewer.Permission.ADD)) buttons.add(new Button(Action.ADD,
+                        new WaypointEditor.Request(Action.ADD, view.dimension, view.list, null, here)));
+                if (viewer.can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT_LIST,
+                        new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, view.back)));
+                if (viewer.can(Viewer.Permission.REMOVE)) {
+                    if (list.isEmpty()) buttons.add(new Button(Action.REMOVE_LIST,
+                            new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, view.back)));
+                    else body.add(translatable("wp.action.remove.blocked"));
+                }
+            }
+        }
         controls(page, count, next -> here.with(filter.withPage(next)), view.back);
     }
 
@@ -244,11 +263,16 @@ public final class WaypointBrowser {
             boolean navigate = dims.viewer().can(Viewer.Permission.NAVIGATE);
             boolean teleport = dims.viewer().can(Viewer.Permission.TP);
             if (dims.isUnloaded(view.dimension)) {
-                if (navigate || teleport) body.add(translatable("wp.dimension.not_loaded"));
+                if (navigate || teleport || dims.viewer().can(Viewer.Permission.EDIT)
+                        || dims.viewer().can(Viewer.Permission.REMOVE)) body.add(translatable("wp.dimension.not_loaded"));
             } else {
                 Details confirmed = new Details(view.back, view.dimension, view.list, view.name, target.revision);
                 if (navigate) buttons.add(new Button(Action.NAVIGATE, confirmed));
                 if (teleport) buttons.add(new Button(Action.TELEPORT, confirmed));
+                if (dims.viewer().can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT,
+                        new WaypointEditor.Request(Action.EDIT, view.dimension, view.list, view.name, view.back)));
+                if (dims.viewer().can(Viewer.Permission.REMOVE)) buttons.add(new Button(Action.REMOVE,
+                        new WaypointEditor.Request(Action.REMOVE, view.dimension, view.list, view.name, view.back)));
             }
         }
         buttons.add(new Button(Action.BACK, view.back));

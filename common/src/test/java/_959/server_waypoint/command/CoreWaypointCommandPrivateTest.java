@@ -212,13 +212,19 @@ class CoreWaypointCommandPrivateTest {
         click(Action.PRIVATE);
         assertEquals(List.of(Action.ADD, Action.NEW_LIST, Action.BACK), choices());
         click(Action.NEW_LIST);
-        assertTrue(clicks(messages.get(1)).contains("/wp private add overworld "));
-        run("ui");
-        click(Action.PRIVATE);
+        submit(Action.SAVE, Map.of(Field.ID, "Homes", Field.DISPLAY, "Secret"));
+        assertEquals(List.of(Action.ADD, Action.NEW_LIST, Action.BACK), choices());
         click(Action.ADD);
-        assertTrue(clicks(messages.get(2)).contains("/wp private add overworld "));
+        assertFalse(body().contains("Secret"));
+        submit(Action.CONTINUE, Map.of(Field.LIST, "Homes"));
+        submit(Action.SAVE, Map.of(Field.ID, "Base"));
+        assertEquals(source.position(), waypoint(alice, "Base").pos());
+        assertEquals(List.of(Action.ADD, Action.NEW_LIST, Action.BACK), choices());
         assertEquals(0, teleports);
-        assertTrue(privateUpdates.isEmpty());
+        assertTrue(privateRecipients.stream().allMatch(alice::equals));
+        assertTrue(privateUpdates.stream().allMatch(update ->
+                update instanceof _959.server_waypoint.core.network.message.WaypointCollectionStateMessage state
+                        && !state.readable()));
     }
 
     @Test void revocationRebuildsOnlyPermittedChoicesAndOldScreensCannotBeReused() throws Exception {
@@ -468,7 +474,7 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(labels().contains("Teleport"));
         grants.put("server_waypoint.command.private.navigate", false);
         clickLabel("Navigate");
-        assertEquals(List.of(Action.BACK), choices());
+        assertEquals(List.of(Action.EDIT, Action.REMOVE, Action.BACK), choices());
         grants.put("server_waypoint.command.private.tp", true);
         reply(alice, teleport, null);
         openBase(Action.PRIVATE);
@@ -502,6 +508,8 @@ class CoreWaypointCommandPrivateTest {
         assertTrue(body().contains("Not loaded"));
         grants.put("server_waypoint.command.tp", false);
         grants.put("server_waypoint.command.navigate", false);
+        grants.put("server_waypoint.command.edit", false);
+        grants.put("server_waypoint.command.remove", false);
         click(Action.BACK);
         click(Action.DETAILS);
         assertFalse(body().contains("Not loaded"));
@@ -561,6 +569,102 @@ class CoreWaypointCommandPrivateTest {
             assertEquals(result == 2, feedback.contains("Teleported"));
             assertEquals(result != 2, feedback.contains("Teleport failed"));
         }
+    }
+
+    private Map<Field, String> fields() {
+        Map<Field, String> values = new HashMap<>();
+        screens.get(executor).inputs().forEach(input -> values.put(input.field(), input.initial()));
+        return values;
+    }
+
+    private void submit(Action action, Map<Field, String> edits) {
+        var values = fields();
+        values.putAll(edits);
+        var screen = screens.get(executor);
+        dialogs.respond(executor, action == screen.exit().action() ? screen.exit().id() : id(action), values);
+    }
+
+    private void escape(Map<Field, String> edits) {
+        submit(screens.get(executor).exit().action(), edits);
+    }
+
+    @Test void advancedEscapeKeepsAllValuesAndRevertingAvoidsDiscard() throws Exception {
+        add();
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        submit(Action.ADVANCED, Map.of());
+        assertEquals(Action.BACK, screens.get(alice).exit().action());
+        escape(Map.of(Field.DESCRIPTION, "Changed"));
+        assertEquals(Action.CANCEL, screens.get(alice).exit().action());
+        escape(Map.of());
+        assertTrue(choices().contains(Action.DISCARD));
+        submit(Action.KEEP, Map.of());
+        submit(Action.ADVANCED, Map.of());
+        assertEquals("Changed", fields().get(Field.DESCRIPTION));
+        escape(Map.of(Field.DESCRIPTION, "My home"));
+        escape(Map.of());
+        assertFalse(choices().contains(Action.DISCARD));
+        assertTrue(choices().contains(Action.DETAILS));
+        assertEquals("My home", waypoint(alice, "Base").description());
+    }
+
+    @Test void editRechecksAccessAndKeepsValuesOnInvalidInputAndConflict() throws Exception {
+        add();
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        submit(Action.ADVANCED, Map.of(Field.X, "-12", Field.ID, "Farm"));
+        escape(Map.of(Field.COLOR, "bad input", Field.DESCRIPTION, "Green"));
+        submit(Action.SAVE, Map.of());
+        assertEquals("bad input", fields().get(Field.COLOR));
+        escape(Map.of(Field.COLOR, "123456"));
+        assertEquals("-12", fields().get(Field.X));
+        run("private add overworld Homes position Other O red 0 false");
+        submit(Action.SAVE, Map.of());
+        assertEquals(List.of(Action.RELOAD), choices());
+        assertEquals(Action.BACK_LIST, screens.get(alice).exit().action());
+        assertEquals("Farm", fields().get(Field.ID));
+        assertTrue(body().contains("not saved"));
+        assertNull(waypoint(alice, "Farm"));
+        assertNotNull(waypoint(alice, "Other"));
+        submit(Action.RELOAD, Map.of());
+        assertEquals("Base", fields().get(Field.ID));
+        grantOnly("list");
+        submit(Action.SAVE, Map.of(Field.ID, "Forbidden"));
+        assertNull(waypoint(alice, "Forbidden"));
+        assertFalse(choices().contains(Action.SAVE));
+    }
+
+    @Test void listEditorRenamesAndRemovesOnlyEmptyLists() throws Exception {
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.NEW_LIST);
+        submit(Action.SAVE, Map.of(Field.ID, "Homes", Field.DISPLAY, "Houses"));
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.BROWSE);
+        click(Action.DIMENSION);
+        click(Action.LIST);
+        click(Action.EDIT_LIST);
+        submit(Action.SAVE, Map.of(Field.ID, "Bases", Field.DISPLAY, "Farms"));
+        var key = WaypointCollectionKey.privateFor(alice);
+        assertEquals("Farms", server.withCollection(key, files -> files.getWaypointFileManager("overworld")
+                .getWaypointListByName("Bases").displayName()));
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.BROWSE);
+        click(Action.DIMENSION);
+        click(Action.LIST);
+        click(Action.REMOVE_LIST);
+        submit(Action.CONFIRM, Map.of());
+        assertNull(server.withCollection(key, files -> files.getWaypointFileManager("overworld").getWaypointListByName("Bases")));
+        add();
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.BROWSE);
+        click(Action.DIMENSION);
+        click(Action.LIST);
+        assertFalse(choices().contains(Action.REMOVE_LIST));
+        assertTrue(body().contains("Only empty lists"));
     }
 
     @Test void remoteRequiresCatalogAndListGrantAndExplainsStalenessOnlyToTravelers() throws Exception {

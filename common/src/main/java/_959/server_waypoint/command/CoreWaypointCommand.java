@@ -75,7 +75,8 @@ import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
 import _959.server_waypoint.crossserver.catalog.RemoteCatalogQuery;
 import _959.server_waypoint.dialog.WaypointBrowser;
 import _959.server_waypoint.dialog.WaypointDialogs;
-import _959.server_waypoint.text.feedback.ListActions;
+import _959.server_waypoint.core.WaypointChange;
+import _959.server_waypoint.dialog.WaypointEditor;
 import _959.server_waypoint.text.feedback.RemoteScreens;
 import _959.server_waypoint.text.feedback.MenuScreen;
 import _959.server_waypoint.text.feedback.PlacedWaypoint;
@@ -875,8 +876,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             }
             return;
         }
-        boolean create = selection.action() == WaypointDialogs.Action.ADD
-                || selection.action() == WaypointDialogs.Action.NEW_LIST;
+        boolean create = selection.creating();
         if (selection.page() == WaypointDialogs.Page.PRIVATE) {
             executePrivate(source, player, create ? ADD_COMMAND : LIST_COMMAND, () -> dialogFeedback(source, player, selection));
         } else if (!create || hasAddPermission(source)) {
@@ -885,36 +885,105 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
     }
 
     private int dialogFeedback(S source, P player, WaypointDialogs.Selection selection) {
-        switch (selection.action()) {
-            case ADD -> {
-                return executeAddPicker(source, 1);
-            }
-            case NEW_LIST -> {
-                Component prompt = ListActions.newList(dimensions(source), toDimensionName(getSourceDimension(source)));
-                if (prompt == null) return 0;
-                sendMessage(source, prompt);
-            }
-            default -> {
-                var browser = new WaypointBrowser(files(), viewer(source), getDimensionTypes(source),
-                        CONFIG.defaultPageLimit());
-                WaypointBrowser.Target target = browser.travelTarget(selection);
-                if (target == null) {
-                    dialogs.display(player, browser.open(selection));
-                    return Command.SINGLE_SUCCESS;
-                }
-                D dimension = resolveDialogDimension(source, target.dimension());
-                if (dimension == null || !isDimensionValid(source, dimension)) {
-                    sendDimensionError(source, target.dimension());
-                    return 0;
-                }
-                if (selection.action() == WaypointDialogs.Action.TELEPORT) {
-                    teleportToWaypoint(source, player, dimension, target.list(), target.waypoint());
-                } else {
-                    navigateToWaypoint(source, player, target.dimension(), target.list(), target.waypoint(), null);
-                }
-            }
+        Viewer viewer = viewer(source);
+        var loaded = getDimensionTypes(source);
+        var browser = new WaypointBrowser(files(), viewer, loaded, CONFIG.defaultPageLimit());
+        if (selection.creating() || selection.destination() instanceof WaypointEditor.Route) {
+            var editor = new WaypointEditor(selection.page(), viewer, files(), waypointServer::isWaypointIconValid,
+                    change -> commitDialogChange(source, change),
+                    back -> back == null || isPrivate() && !viewer.can(Viewer.Permission.LIST)
+                            ? dialogs.collection(player, selection.page())
+                            : browser.open(new WaypointDialogs.Selection(selection.page(), WaypointDialogs.Action.BACK,
+                                    Map.of(), back)));
+            dialogs.display(player, editor.open(selection));
+            return Command.SINGLE_SUCCESS;
+        }
+        WaypointBrowser.Target target = browser.travelTarget(selection);
+        if (target == null) {
+            dialogs.display(player, browser.open(selection));
+            return Command.SINGLE_SUCCESS;
+        }
+        D dimension = resolveDialogDimension(source, target.dimension());
+        if (dimension == null || !isDimensionValid(source, dimension)) {
+            sendDimensionError(source, target.dimension());
+            return 0;
+        }
+        if (selection.action() == WaypointDialogs.Action.TELEPORT) {
+            teleportToWaypoint(source, player, dimension, target.list(), target.waypoint());
+        } else {
+            navigateToWaypoint(source, player, target.dimension(), target.list(), target.waypoint(), null);
         }
         return Command.SINGLE_SUCCESS;
+    }
+
+    private EditResultStatus commitDialogChange(S source, WaypointChange change) {
+        boolean creating = change.operation() instanceof WaypointChange.Add
+                || change.operation() instanceof WaypointChange.CreateList;
+        boolean allowed = creating ? hasAddPermission(source)
+                : (change.operation() instanceof WaypointChange.Remove ? hasRemovePermission(source) : hasEditPermission(source))
+                && (!isPrivate() || privateAllowed(source, LIST_COMMAND));
+        if (!allowed) return EditResultStatus.PERMISSION_DENIED;
+        D dimension = resolveDialogDimension(source, change.target().dimensionName());
+        if (dimension == null || !isDimensionValid(source, dimension)) return EditResultStatus.DIMENSION_NOT_FOUND;
+        if (!uploadCoordinator.tryBeginEditRequest()) return EditResultStatus.UPLOAD_BUSY;
+        try {
+            return files().commitChange(change,
+                    result -> ChunkedMessageManager.validateEncodable(dialogUpdate(change, result)),
+                    result -> publishDialogChange(source, change, result)).status();
+        } finally {
+            uploadCoordinator.finishEditRequest();
+        }
+    }
+
+    private WaypointScopedMessage dialogUpdate(WaypointChange change, WaypointChange.Result result) {
+        var target = change.target();
+        WaypointList list = Objects.requireNonNull(result.list());
+        if (change.operation() instanceof WaypointChange.EditList) {
+            return new WaypointListUpdateMessage(commandMode.get(), target.dimensionName(), target.listIdentifier(), list);
+        }
+        WaypointModificationType type;
+        if (change.operation() instanceof WaypointChange.CreateList) type = ADD_LIST;
+        else if (change.operation() instanceof WaypointChange.Add) type = WaypointModificationType.ADD;
+        else if (change.operation() instanceof WaypointChange.Edit) type = WaypointModificationType.UPDATE;
+        else type = target.type() == EditTarget.Type.LIST ? REMOVE_LIST : WaypointModificationType.REMOVE;
+        return new WaypointModificationMessage(commandMode.get(), target.dimensionName(), list.name(), list.displayName(),
+                target.waypointIdentifier(), result.after() == null ? result.before() : result.after(), type,
+                type == REMOVE_LIST ? list.revision().withSyncNum(list.getSyncNum() + 1) : list.revision());
+    }
+
+    private void publishDialogChange(S source, WaypointChange change, WaypointChange.Result result) {
+        String dimension = change.target().dimensionName();
+        WaypointList list = Objects.requireNonNull(result.list());
+        Component actor = actorName(source);
+        String action;
+        Function<DimensionStyle, Component> line;
+        if (change.operation() instanceof WaypointChange.EditList) {
+            action = "list_edit";
+            navigationService.refreshListIdentity(collectionKey(), dimension, change.target().listIdentifier(),
+                    list.name(), list.displayName());
+            line = dims -> Broadcasts.updatedList(dims, actor, dimension, list);
+        } else if (change.operation() instanceof WaypointChange.Edit) {
+            action = "edit";
+            navigationService.refreshTarget(new NavigationTarget(collectionKey(), dimension, list, result.before()),
+                    new NavigationTarget(collectionKey(), dimension, list, result.after()));
+            line = dims -> Broadcasts.updated(dims, actor, dimension, list, result.after());
+        } else if (change.operation() instanceof WaypointChange.Add) {
+            action = "add";
+            line = dims -> Broadcasts.added(dims, actor, dimension, list, result.after());
+        } else if (change.operation() instanceof WaypointChange.CreateList) {
+            action = "list_add";
+            line = dims -> Broadcasts.createdList(dims, actor, dimension, list);
+        } else if (result.before() != null) {
+            action = "remove";
+            navigationService.removeTarget(new NavigationTarget(collectionKey(), dimension, list, result.before()));
+            line = dims -> Broadcasts.removed(dims, actor, dimension, list, result.before());
+        } else {
+            action = "list_remove";
+            line = dims -> Broadcasts.removedList(dims, actor, dimension, list);
+        }
+        PlayerActionLog.log(actor(source), action, "success", "via", "dialog", "dimension", dimension,
+                "list", list.name(), "waypoint", change.target().waypointIdentifier());
+        broadcast(source, dialogUpdate(change, result), line);
     }
 
     /** Parse only a canonical dimension ID obtained from the player's collection. */
