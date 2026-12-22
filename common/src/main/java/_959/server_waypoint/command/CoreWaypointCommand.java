@@ -70,6 +70,7 @@ import _959.server_waypoint.text.feedback.ListScreen;
 import _959.server_waypoint.text.feedback.PickerScreens;
 import _959.server_waypoint.text.feedback.HelpScreen;
 import _959.server_waypoint.text.feedback.HelpTopics;
+import _959.server_waypoint.dialog.WaypointDialogs;
 import _959.server_waypoint.text.feedback.MenuScreen;
 import _959.server_waypoint.text.feedback.PlacedWaypoint;
 import _959.server_waypoint.util.TriConsumer;
@@ -837,6 +838,12 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         return RequiredArgumentBuilder.<S, String>argument(name, string()).suggests(suggestions);
     }
 
+    private WaypointDialogs<P> dialogs;
+
+    public final void enableDialogs(WaypointDialogs<P> dialogs) {
+        this.dialogs = Objects.requireNonNull(dialogs);
+    }
+
     public @NotNull LiteralCommandNode<S> build() {
         LiteralCommandNode<S> shared = buildShared();
         LiteralArgumentBuilder<S> privateRoot = LiteralArgumentBuilder.<S>literal("private")
@@ -848,6 +855,16 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             }
         }
         shared.addChild(privateRoot.build());
+        if (dialogs != null) {
+            shared.addChild(LiteralArgumentBuilder.<S>literal("ui")
+                    .requires(source -> getPlayer(source) != null)
+                    .executes(context -> {
+                        P player = getPlayer(context.getSource());
+                        if (player == null) return 0;
+                        dialogs.open(player);
+                        return Command.SINGLE_SUCCESS;
+                    }).build());
+        }
         return shared;
     }
 

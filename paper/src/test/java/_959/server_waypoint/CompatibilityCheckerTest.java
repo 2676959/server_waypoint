@@ -9,9 +9,21 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CompatibilityCheckerTest {
+    @Test
+    void eachDialogBoundaryBelongsToItsDesignatedBuild() {
+        var declared = java.util.List.of(declaredGameVersions());
+        String build = declared.get(0);
+        var owners = java.util.Map.of("1.21.6", "1.21", "1.21.7", "1.21.7", "1.21.8", "1.21.7", "1.21.9", "1.21.9");
+        owners.forEach((version, owner) -> {
+            assertEquals(owner.equals(build), CompatibilityChecker.isCompatible(version), version);
+            assertEquals(owner.equals(build), declared.contains(version), version);
+        });
+    }
+
     @ParameterizedTest
     @MethodSource("declaredGameVersions")
     void theBuildAcceptsEveryDeclaredGameVersion(String version) {

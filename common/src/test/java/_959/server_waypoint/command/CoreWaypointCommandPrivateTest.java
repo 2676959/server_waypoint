@@ -7,6 +7,7 @@ import _959.server_waypoint.command.permission.PermissionManager;
 import _959.server_waypoint.command.permission.PermissionKeys;
 import _959.server_waypoint.command.permission.PermissionStringKeys;
 import _959.server_waypoint.config.Config;
+import _959.server_waypoint.dialog.WaypointDialogs;
 import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.core.collection.WaypointCollectionKey;
 import _959.server_waypoint.core.logging.PlayerActionLog;
@@ -52,6 +53,8 @@ class CoreWaypointCommandPrivateTest {
     private CommandDispatcher<TestSource> dispatcher;
     private NavigationService<Object> navigation;
     private int teleports;
+    private final Map<Object, WaypointDialogs.Screen> screens = new HashMap<>();
+    private WaypointDialogs<Object> dialogs;
     private final List<_959.server_waypoint.core.network.WaypointScopedMessage> privateUpdates = new ArrayList<>();
     private final List<Object> privateRecipients = new ArrayList<>();
 
@@ -128,7 +131,28 @@ class CoreWaypointCommandPrivateTest {
             }
         };
         dispatcher = new CommandDispatcher<>();
+        dialogs = new WaypointDialogs<>(player -> (UUID) player, screens::put, sender::sendPlayerMessage);
+        command.enableDialogs(dialogs);
         command.register(dispatcher);
+    }
+
+    @Test void dialogReturnsLiteralInputOnlyOnceToItsPlayerAndCancelInvalidatesIt() throws Exception {
+        run("ui");
+        var screen = screens.get(alice);
+        String submit = screen.buttons().get(0).id();
+        dialogs.respond(bob, submit, "wrong player");
+        dialogs.respond(alice, submit, "x".repeat(129));
+        assertTrue(messages.isEmpty());
+        dialogs.respond(alice, submit, "/wp add");
+        dialogs.respond(alice, submit, "duplicate");
+        assertEquals(List.of(Component.translatable("wp.search.results", Component.text("/wp add"))), messages);
+        run("ui");
+        screen = screens.get(alice);
+        dialogs.respond(alice, screen.exit().id(), "");
+        dialogs.respond(alice, screen.buttons().get(0).id(), "cancelled");
+        assertEquals(1, messages.size());
+        assertEquals(0, teleports);
+        assertTrue(privateUpdates.isEmpty());
     }
 
     @AfterEach void tearDown() { WaypointServerCore.CONFIG = previous; }

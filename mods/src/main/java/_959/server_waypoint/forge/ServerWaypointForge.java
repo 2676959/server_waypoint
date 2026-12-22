@@ -77,6 +77,8 @@ public class ServerWaypointForge implements IPlatformConfigPath {
     public static final SimpleChannel PACKET_CHANNEL = ChannelBuilder
             .named(modId("main"))
             .networkProtocolVersion(ProtocolVersion.PROTOCOL_VERSION)
+            //? if >=1.21.6
+            .optional()
             .simpleChannel();
     //?}
 
@@ -186,6 +188,9 @@ public class ServerWaypointForge implements IPlatformConfigPath {
     private void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             this.c2sPacketHandler.onDisconnect(player);
+            //? if >=1.21.6 {
+            waypointServer.dialogs.sessions.disconnect(player);
+            //?}
             this.waypointServer.navigation().onPlayerQuit(player);
         }
     }

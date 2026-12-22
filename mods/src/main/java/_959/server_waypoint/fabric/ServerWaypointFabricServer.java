@@ -112,6 +112,9 @@ public class ServerWaypointFabricServer implements ModInitializer, IPlatformConf
         ServerPlayConnectionEvents.DISCONNECT.register(
                 (listener, server) -> {
                     c2sPacketHandler.onDisconnect(listener.player);
+                    //? if >=1.21.6 {
+                    waypointServer.dialogs.sessions.disconnect(listener.player);
+                    //?}
                     waypointServer.navigation().onPlayerQuit(listener.player);
                 }
         );

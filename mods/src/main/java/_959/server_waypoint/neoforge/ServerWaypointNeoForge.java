@@ -158,6 +158,9 @@ public class ServerWaypointNeoForge implements IPlatformConfigPath {
     private void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             this.c2sPacketHandler.onDisconnect(player);
+            //? if >=1.21.6 {
+            waypointServer.dialogs.sessions.disconnect(player);
+            //?}
             this.waypointServer.navigation().onPlayerQuit(player);
         }
     }
@@ -174,7 +177,11 @@ public class ServerWaypointNeoForge implements IPlatformConfigPath {
 
 //? if >= 1.20.5 {
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
-        final PayloadRegistrar registrar = event.registrar(ProtocolVersion.PROTOCOL_VERSION_STRING);
+        // A server with native dialogs must also accept clients without our custom channels.
+        final PayloadRegistrar registrar = event.registrar(ProtocolVersion.PROTOCOL_VERSION_STRING)
+                //? if >=1.21.6
+                .optional()
+                ;
         // S2C
         if (isClientDist()) {
             ServerWaypointNeoForgeClient.registerClientPayloadHandlers(registrar);

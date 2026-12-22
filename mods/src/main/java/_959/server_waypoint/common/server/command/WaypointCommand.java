@@ -126,6 +126,9 @@ public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, Str
                 /*ResourceLocationArgument::id
                 *///?}
         );
+        //? if >=1.21.6 {
+        enableDialogs(waypointServer.dialogs.sessions);
+        //?}
     }
 
     @Override

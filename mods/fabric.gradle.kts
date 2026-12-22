@@ -292,6 +292,7 @@ tasks.processResources {
         if (stonecutter.eval(stonecutter.current.version, "<1.20.5")) add("CustomDataAccessor")
         addAll(listOf("CommandBoxMixin", "ParseContextMixin"))
         if (stonecutter.eval(stonecutter.current.version, "<1.21.6")) {
+            add("DialogActionMixin")
             addAll(listOf("GuiItemRenderStateMixin", "GuiRendererItemAlphaMixin", "OversizedWaypointItemAlphaMixin"))
         }
         if (stonecutter.eval(stonecutter.current.version, ">1.21")) add("WaypointBlockItemAlphaMixin")

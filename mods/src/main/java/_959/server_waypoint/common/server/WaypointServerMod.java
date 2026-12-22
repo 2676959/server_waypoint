@@ -58,6 +58,9 @@ public class WaypointServerMod extends WaypointServerCore {
     public static final Logger LOGGER = LoggerFactory.getLogger("server_waypoint_mod");
     public final ModChatMessageHandler<String> chatMessageHandler;
     private final ModNavigationRuntime navigation = new ModNavigationRuntime();
+    //? if >=1.21.6 {
+    public final ModDialogs dialogs = new ModDialogs();
+    //?}
     private volatile boolean loaded = false;
     private final Path crossServerDirectory;
     private _959.server_waypoint.common.server.handoff.ModCrossServerRuntime crossServer;

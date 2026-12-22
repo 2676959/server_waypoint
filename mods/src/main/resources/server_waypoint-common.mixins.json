@@ -17,6 +17,7 @@
     "CustomDataAccessor",
     "DecoratedPotBlockEntityNavigationMixin",
     "DecoratedPotBlockNavigationMixin",
+    "DialogActionMixin",
     "InventoryNavigationMixin",
     "ItemEntityNavigationMixin",
     "ItemFrameNavigationMixin",
