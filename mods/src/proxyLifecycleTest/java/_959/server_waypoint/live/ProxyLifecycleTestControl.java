@@ -334,7 +334,7 @@ public final class ProxyLifecycleTestControl implements ClientModInitializer {
                         135,
                         false
                 ),
-                A_REVISION
+                list.revision()
         );
         WaypointList updated = Objects.requireNonNull(
                 Objects.requireNonNull(client.getWaypointFileManager(OVERWORLD))

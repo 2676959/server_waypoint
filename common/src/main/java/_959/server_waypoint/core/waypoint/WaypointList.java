@@ -22,6 +22,7 @@ public class WaypointList {
     public static final int SERVER_N = 1;
     @Expose @SerializedName("list_name") private String name;
     @Expose @SerializedName("display_name") private String displayName;
+    @Expose private UUID generation;
     @Expose @SerializedName("n") private int syncNum;
     @Expose @SerializedName("waypoints") private List<SimpleWaypoint> simpleWaypoints;
     private transient MutationAuthority mutationAuthority;
@@ -107,6 +108,7 @@ public class WaypointList {
     //?}
 
     public WaypointList() {
+        this.generation = UUID.randomUUID();
         this.simpleWaypoints = new ArrayList<>();
     }
 
@@ -120,9 +122,19 @@ public class WaypointList {
             int syncNum,
             List<SimpleWaypoint> simpleWaypoints
     ) {
+        this(name, displayName, WaypointListRevision.fresh(syncNum), simpleWaypoints);
+    }
+
+    public WaypointList(
+            String name,
+            String displayName,
+            WaypointListRevision revision,
+            List<SimpleWaypoint> simpleWaypoints
+    ) {
         this.name = Objects.requireNonNull(name, "name");
         this.displayName = normalizeDisplayName(name, displayName);
-        this.syncNum = syncNum;
+        this.generation = revision.generation();
+        this.syncNum = revision.syncNum();
         this.simpleWaypoints = new ArrayList<>(simpleWaypoints.size());
         for (SimpleWaypoint waypoint : simpleWaypoints) {
             this.simpleWaypoints.add(new SimpleWaypoint(waypoint));
@@ -154,6 +166,10 @@ public class WaypointList {
         return this.displayName;
     }
 
+    public synchronized WaypointListRevision revision() {
+        return new WaypointListRevision(this.generation, this.syncNum);
+    }
+
     public synchronized int getSyncNum() {
         return this.syncNum;
     }
@@ -179,7 +195,7 @@ public class WaypointList {
     }
 
     public synchronized WaypointListSyncIdentifier getIdentifier() {
-        return new WaypointListSyncIdentifier(this.name, this.syncNum);
+        return new WaypointListSyncIdentifier(this.name, this.revision());
     }
 
     /**
@@ -443,7 +459,7 @@ public class WaypointList {
         WaypointList newList = new WaypointList(
                 this.name,
                 this.displayName(),
-                this.syncNum,
+                this.revision(),
                 this.simpleWaypoints
         );
         //? if !paper {

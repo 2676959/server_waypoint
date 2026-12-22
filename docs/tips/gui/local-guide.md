@@ -51,9 +51,11 @@ For collection-aware forms, pass the operation boundary and a captured identity 
 
 - `WaypointAddScreen(parent, access, destination, defaultPos, defaults)` accepts an optional detached
   draft. Dimension/list changes use `destination.at(...)`, preserving source, generation and profile.
-- `WaypointEditScreen(parent, access, selection, listDisplayName, waypoint)` captures the list revision
-  when opened. `AbstractWaypointPropertiesScreen` takes `access` and `selection` after the waypoint;
-  it binds `WaypointFormCheck.lookup(access, selection)` for validation and suggestions. A stale
+- `WaypointEditScreen(parent, access, selection, listDisplayName, waypoint)` captures the list generation
+  and counter together as a `WaypointListRevision` when opened. Pass this snapshot to
+  `ClientWaypointAccess.edit` on submission so a recreated list cannot receive the old edit.
+  `AbstractWaypointPropertiesScreen` takes `access` and `selection` after the waypoint.
+  It binds `WaypointFormCheck.lookup(access, selection)` for validation and suggestions. A stale
   destination disables submission and retains every entered field. Reopening/retargeting is explicit.
 - `ClientWaypointAccess` routes add, waypoint property edits, list rename/display edits, waypoint/empty
   list removal, copy drafts, and teleport to the captured collection. Local operations complete after

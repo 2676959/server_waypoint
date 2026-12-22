@@ -14,6 +14,7 @@ import _959.server_waypoint.core.network.message.WaypointModificationMessage;
 import _959.server_waypoint.core.network.message.ClientUpdateRequestMessage;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointModificationType;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import io.netty.buffer.ByteBuf;
@@ -1507,7 +1508,7 @@ class ChunkedMessageManagerTest {
                 "waypoint",
                 waypoint,
                 WaypointModificationType.ADD,
-                2
+                WaypointListRevision.fresh(2)
         );
     }
 }

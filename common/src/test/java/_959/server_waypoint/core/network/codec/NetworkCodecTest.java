@@ -19,6 +19,7 @@ import _959.server_waypoint.core.network.upload.UploadStatus;
 import _959.server_waypoint.core.network.upload.UploadTarget;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointModificationType;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import _959.server_waypoint.util.NamespacedId;
@@ -172,7 +173,7 @@ class NetworkCodecTest {
         WaypointListCodec.encode(buffer, waypointList, encoding());
         WaypointList decoded = WaypointListCodec.decode(buffer, decoding());
 
-        assertEquals(waypointList.name(), decoded.name());
+        assertEquals(waypointList.getIdentifier(), decoded.getIdentifier());
         assertEquals(waypointList.displayName(), decoded.displayName());
         assertEquals(waypoint.displayName(), decoded.simpleWaypoints().get(0).displayName());
         assertEquals(waypoint.keywords(), decoded.simpleWaypoints().get(0).keywords());
@@ -206,7 +207,7 @@ class NetworkCodecTest {
                 null,
                 null,
                 WaypointModificationType.ADD_LIST,
-                WaypointList.SERVER_N
+                WaypointListRevision.fresh(WaypointList.SERVER_N)
         );
         ByteBuf modificationBuffer = Unpooled.buffer();
         WaypointModificationMessageCodec.encode(modificationBuffer, modification, encoding());
@@ -230,7 +231,7 @@ class NetworkCodecTest {
                 "minecraft:overworld",
                 "",
                 "way point",
-                7,
+                WaypointListRevision.fresh(7),
                 patch
         );
         ByteBuf requestBuffer = Unpooled.buffer();
@@ -263,7 +264,7 @@ class NetworkCodecTest {
         WaypointListUpdateMessage decodedUpdate =
                 WaypointListUpdateMessageCodec.decode(updateBuffer, decoding());
         assertEquals("old list", decodedUpdate.previousListIdentifier());
-        assertEquals(9, decodedUpdate.waypointList().getSyncNum());
+        assertEquals(update.waypointList().revision(), decodedUpdate.waypointList().revision());
     }
 
     @Test
@@ -280,7 +281,7 @@ class NetworkCodecTest {
         WaypointList decodedList = decoded.singleDimension().waypointLists().get(0);
         assertEquals("Bases", decodedList.name());
         assertEquals("Server bases", decodedList.displayName());
-        assertEquals(17, decodedList.getSyncNum());
+        assertEquals(list.revision(), decodedList.revision());
         assertEquals(1, decodedList.size());
         assertEquals("Spawn", decodedList.simpleWaypoints().get(0).name());
     }

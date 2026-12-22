@@ -1,5 +1,6 @@
 package _959.server_waypoint.core.network.message;
 
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.core.edit.WaypointPatch;
 import _959.server_waypoint.core.network.WaypointScopedMessage;
@@ -14,7 +15,7 @@ public record WaypointEditRequestMessage(
         String dimensionName,
         String listIdentifier,
         String waypointIdentifier,
-        int expectedListRevision,
+        WaypointListRevision expectedListRevision,
         WaypointPatch patch
 ) implements WaypointScopedMessage {
     public WaypointEditRequestMessage {
@@ -22,6 +23,7 @@ public record WaypointEditRequestMessage(
         Objects.requireNonNull(dimensionName, "dimensionName");
         Objects.requireNonNull(listIdentifier, "listIdentifier");
         Objects.requireNonNull(waypointIdentifier, "waypointIdentifier");
+        Objects.requireNonNull(expectedListRevision, "expectedListRevision");
         Objects.requireNonNull(patch, "patch");
     }
 

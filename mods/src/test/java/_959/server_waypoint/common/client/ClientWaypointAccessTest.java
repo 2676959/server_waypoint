@@ -62,7 +62,7 @@ class ClientWaypointAccessTest {
         for (var source : List.of(ClientWaypointSource.SHARED, ClientWaypointSource.PRIVATE))
             collections.files(source).addWaypoint(DIM, "Homes", waypoint(), ignored -> {});
         assertEquals(ClientWaypointAccess.Status.SAVED, access.add(selection(ClientWaypointSource.LOCAL,null), waypoint()).status());
-        int revision = access.list(selection(ClientWaypointSource.LOCAL,"Base")).getSyncNum();
+        var revision = access.list(selection(ClientWaypointSource.LOCAL,"Base")).revision();
         assertEquals(ClientWaypointAccess.Status.SAVED, access.edit(selection(ClientWaypointSource.LOCAL,"Base"), revision, rename("Changed")).join().status());
         assertNull(get(ClientWaypointSource.LOCAL,"Base"));
         assertNotNull(get(ClientWaypointSource.LOCAL,"Changed"));
@@ -73,13 +73,31 @@ class ClientWaypointAccessTest {
         profiles.leave(); profiles.joinMultiplayer(account, "example.org");
         assertTrue(access.list(selection(ClientWaypointSource.LOCAL,null)).simpleWaypoints().isEmpty());
     }
+    @Test
+    void localEditUsesTheGenerationCapturedBeforeRecreation() {
+        var target = selection(ClientWaypointSource.LOCAL, "Base");
+        assertEquals(ClientWaypointAccess.Status.SAVED, access.add(target, waypoint()).status());
+        var original = access.list(target).revision();
+        assertEquals(ClientWaypointAccess.Status.SAVED, access.remove(target).status());
+        assertEquals(ClientWaypointAccess.Status.SAVED, access.removeList(target).status());
+        assertEquals(ClientWaypointAccess.Status.SAVED, access.add(target, waypoint()).status());
+        assertEquals(original.syncNum(), access.list(target).getSyncNum());
+
+        var result = access.edit(target, original, rename("Changed")).join();
+        assertEquals(EditResultStatus.STALE_REVISION, result.editStatus());
+        assertNotNull(get(ClientWaypointSource.LOCAL, "Base"));
+        assertNull(get(ClientWaypointSource.LOCAL, "Changed"));
+    }
+
     @Test void serverEditsWaitForMatchingAuthoritativeResultsAndNeverChangeCacheOptimistically() {
         for (var source : List.of(ClientWaypointSource.SHARED, ClientWaypointSource.PRIVATE)) {
             collections.files(source).addWaypoint(DIM,"Homes",waypoint(), ignored -> {});
-            var pending = access.edit(selection(source,"Base"), 1, rename("Changed"));
+            var target = selection(source, "Base");
+            var pending = access.edit(target, access.list(target).revision(), rename("Changed"));
             assertFalse(pending.isDone()); assertNotNull(get(source,"Base")); assertNull(get(source,"Changed"));
             var sent = wire.edits.get(wire.edits.size()-1);
             assertEquals(source.serverScope(),sent.scope());
+            assertEquals(access.list(target).revision(), sent.expectedListRevision());
             var wrong = new WaypointEditResultMessage(sent.scope(), sent.requestId(), EditResultStatus.SUCCESS, DIM, "Other", "Base", null,1);
             assertFalse(access.acceptResult(wrong,collections.generation())); assertFalse(pending.isDone());
             var result = new WaypointEditResultMessage(sent.scope(), sent.requestId(), EditResultStatus.PERMISSION_DENIED,DIM,"Homes","Base",null,1);
@@ -122,7 +140,8 @@ class ClientWaypointAccessTest {
     }
     @Test void obsoleteConnectionsRejectPendingEditsAndLateResults() {
         collections.files(ClientWaypointSource.SHARED).addWaypoint(DIM,"Homes",waypoint(),ignored -> {});
-        var pending=access.edit(selection(ClientWaypointSource.SHARED,"Base"),1,rename("Changed"));
+        var target = selection(ClientWaypointSource.SHARED, "Base");
+        var pending = access.edit(target, access.list(target).revision(), rename("Changed"));
         var sent=wire.edits.get(0); long generation=collections.generation();
         collections.serverUnavailable(); access.tick();
         assertEquals(ClientWaypointAccess.Status.OBSOLETE,pending.join().status());
@@ -167,14 +186,14 @@ class ClientWaypointAccessTest {
     @Test void successfulEditStillUsesOnlyItsMatchingResultAndSendFailureDoesNotRemainPending() {
         var target=selection(ClientWaypointSource.PRIVATE,"Base");
         collections.files(ClientWaypointSource.PRIVATE).addWaypoint(DIM,"Homes",waypoint(),ignored -> {});
-        var pending=access.edit(target,1,rename("Renamed"));
+        var pending=access.edit(target, access.list(target).revision(), rename("Renamed"));
         var sent=wire.edits.get(0);
         assertFalse(access.acceptResult(new WaypointEditResultMessage(ClientWaypointSource.SHARED.serverScope(),sent.requestId(),EditResultStatus.SUCCESS,DIM,"Homes","Base",null,2),collections.generation()));
         assertFalse(pending.isDone());
         assertTrue(access.acceptResult(new WaypointEditResultMessage(sent.scope(),sent.requestId(),EditResultStatus.SUCCESS,DIM,"Homes","Base",null,2),collections.generation()));
         assertEquals(ClientWaypointAccess.Status.SAVED,pending.join().status());
         wire.sent=false;
-        assertEquals(ClientWaypointAccess.Status.SEND_FAILED,access.edit(target,1,rename("Again")).join().status());
+        assertEquals(ClientWaypointAccess.Status.SEND_FAILED,access.edit(target, access.list(target).revision(), rename("Again")).join().status());
         var failed=wire.edits.get(1);
         assertFalse(access.acceptResult(new WaypointEditResultMessage(failed.scope(),failed.requestId(),EditResultStatus.SUCCESS,DIM,"Homes","Base",null,2),collections.generation()));
     }
@@ -227,7 +246,7 @@ class ClientWaypointAccessTest {
         var dispatch=WaypointClientMod.class.getDeclaredMethod("applyChunkedMessage",_959.server_waypoint.core.network.ChunkedMessage.class);
         dispatch.setAccessible(true);
         for(var source:List.of(ClientWaypointSource.SHARED,ClientWaypointSource.PRIVATE)) {
-            var pending=access.edit(selection(source,"Base"),1,rename("Changed"));
+            var pending=access.edit(selection(source,"Base"), WaypointListRevision.fresh(1), rename("Changed"));
             var sent=wire.edits.get(wire.edits.size()-1);
             dispatch.invoke(client,new WaypointEditResultMessage(sent.scope(),sent.requestId(),EditResultStatus.SUCCESS,DIM,"Homes","Base",null,2));
             assertTrue(pending.isDone());

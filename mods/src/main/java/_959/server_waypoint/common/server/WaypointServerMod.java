@@ -29,6 +29,7 @@ import java.util.function.Function;
 
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointModificationType;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import _959.server_waypoint.common.util.ThreadDispatching;
@@ -188,12 +189,12 @@ public class WaypointServerMod extends WaypointServerCore {
     @Override
     public WaypointListEditResult updateWaypointList(
             EditTarget target,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointListPatch patch,
             Consumer<WaypointListEditResult> preCommitAction,
             Consumer<WaypointListEditResult> resultAction
     ) {
-        return super.updateWaypointList(target, expectedSyncNum, patch, preCommitAction, result -> {
+        return super.updateWaypointList(target, expectedRevision, patch, preCommitAction, result -> {
             try {
                 resultAction.accept(result);
             } finally {
@@ -245,12 +246,12 @@ public class WaypointServerMod extends WaypointServerCore {
     @Override
     public WaypointEditResult updateWaypoint(
             EditTarget target,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointPatch patch,
             Consumer<WaypointEditResult> preCommitAction,
             Consumer<WaypointEditResult> resultAction
     ) {
-        return super.updateWaypoint(target, expectedSyncNum, patch, preCommitAction, result -> {
+        return super.updateWaypoint(target, expectedRevision, patch, preCommitAction, result -> {
             try {
                 resultAction.accept(result);
             } finally {

@@ -14,6 +14,7 @@ import _959.server_waypoint.core.edit.WaypointEditResult;
 import _959.server_waypoint.core.edit.WaypointPatch;
 import _959.server_waypoint.core.edit.PatchField;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.util.NamespacedId;
 import _959.server_waypoint.core.network.message.WaypointEditRequestMessage;
 import _959.server_waypoint.core.network.message.WaypointEditResultMessage;
@@ -71,6 +72,66 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class C2SPacketHandlerTest {
     @TempDir
     private Path tempDir;
+
+    private WaypointListSyncIdentifier recreateHomeList(WaypointServerCore server) {
+        String dimension = "minecraft:overworld";
+        var first = server.addWaypoint(dimension, "list", new SimpleWaypoint("home", "H",
+                new WaypointPos(10, 64, 10), 0, 0, true), ignored -> {});
+        var cached = first.waypointList().getIdentifier();
+        server.removeWaypoint(dimension, "list", "home", ignored -> {});
+        server.removeWaypointList(dimension, "list", ignored -> {});
+        var replacement = server.addWaypoint(dimension, "list", new SimpleWaypoint("home", "H",
+                new WaypointPos(80, 64, 80), 0, 0, true), ignored -> {});
+        assertEquals(first.syncNum(), replacement.syncNum());
+        return cached;
+    }
+
+    @Test
+    void reconnectRefreshesRecreatedListAtSameRevision() {
+        var server = new WaypointServerCore(tempDir) {};
+        var sender = new TestSender();
+        var handler = new C2SPacketHandler<>(sender, server, new TestPermissionManager(true),
+                navigationService(), uploadCoordinator(server));
+        var cached = recreateHomeList(server);
+        var request = new ClientUpdateRequestMessage(WaypointScope.SHARED,
+                List.of(new DimensionSyncIdentifier("minecraft:overworld", List.of(cached))));
+        for (var frame : frames(request)) handler.onMessageChunk("Alice", frame);
+
+        var data = (WaypointData) sender.packets.get(0);
+        assertEquals(1, data.dimensions().size());
+        var replacement = data.dimensions().get(0).waypointLists().get(0);
+        assertEquals(new WaypointPos(80, 64, 80), replacement.getWaypointByName("home").pos());
+        var refreshed = new ClientUpdateRequestMessage(WaypointScope.SHARED,
+                List.of(new DimensionSyncIdentifier("minecraft:overworld", List.of(replacement.getIdentifier()))));
+        for (var frame : frames(refreshed)) handler.onMessageChunk("Alice", frame);
+        assertTrue(((WaypointData) sender.packets.get(1)).dimensions().isEmpty());
+    }
+
+    @Test
+    void editRejectsRecreatedListAtSameRevision() {
+        var server = new WaypointServerCore(tempDir) {};
+        var sender = new TestSender();
+        var handler = new C2SPacketHandler<>(sender, server, new TestPermissionManager(true),
+                navigationService(), uploadCoordinator(server));
+        var cached = recreateHomeList(server);
+        var patch = new WaypointPatch(PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
+                PatchField.unchanged(), PatchField.unchanged(), PatchField.set(90), PatchField.unchanged(),
+                PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged());
+        var request = new WaypointEditRequestMessage(WaypointScope.SHARED, 17L,
+                "minecraft:overworld", "list", "home", cached.revision(), patch);
+        for (var frame : frames(request)) handler.onMessageChunk("Alice", frame);
+
+        assertEquals(EditResultStatus.STALE_REVISION, sender.lastResult().status());
+        var list = server.getWaypointFileManager("minecraft:overworld").getWaypointListByName("list");
+        assertEquals(0, list.getWaypointByName("home").yaw());
+        assertEquals(cached.revision().syncNum(), list.getSyncNum());
+
+        var fresh = new WaypointEditRequestMessage(WaypointScope.SHARED, 18L,
+                "minecraft:overworld", "list", "home", list.revision(), patch);
+        for (var frame : frames(fresh)) handler.onMessageChunk("Alice", frame);
+        assertEquals(EditResultStatus.SUCCESS, sender.lastResult().status());
+        assertEquals(90, list.getWaypointByName("home").yaw());
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"all", "ops", "off"})
@@ -133,7 +194,8 @@ class C2SPacketHandlerTest {
         var patch = new WaypointPatch(PatchField.set("gate"), PatchField.unchanged(), PatchField.unchanged(),
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged());
-        var request = new WaypointEditRequestMessage(WaypointScope.SHARED, 17L, dimension, "list", "old", 1, patch);
+        var request = new WaypointEditRequestMessage(WaypointScope.SHARED, 17L, dimension, "list", "old",
+                server.getWaypointFileManager(dimension).getWaypointListByName("list").revision(), patch);
 
         Config originalConfig = WaypointServerCore.CONFIG;
         try {
@@ -198,7 +260,7 @@ class C2SPacketHandlerTest {
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged());
         handler.onWaypointEditRequest("Alice", new WaypointEditRequestMessage(WaypointScope.SHARED,
-                17L, dimension, "list", "waypoint", 1, patch));
+                17L, dimension, "list", "waypoint", list.revision(), patch));
 
         assertEquals(EditResultStatus.SUCCESS, sender.lastResult().status());
         assertEquals(List.of(2, 3), revisions);
@@ -222,10 +284,11 @@ class C2SPacketHandlerTest {
         handler.onClientUpdateRequest("Alice", new ClientUpdateRequestMessage(WaypointScope.PRIVATE, List.of()));
         WaypointData snapshot = (WaypointData) sender.packets.get(sender.packets.size() - 1);
         assertEquals(WaypointScope.PRIVATE, snapshot.scope());
-        assertEquals("Alice", snapshot.dimensions().get(0).waypointLists().get(0).getWaypointByName("waypoint").displayName());
+        var aliceList = snapshot.dimensions().get(0).waypointLists().get(0);
+        assertEquals("Alice", aliceList.getWaypointByName("waypoint").displayName());
         assertEquals(List.of("Alice", "Alice"), sender.directRecipients);
         var privateRequest = new WaypointEditRequestMessage(WaypointScope.PRIVATE, 99, "minecraft:overworld",
-                "list", "waypoint", 1, new WaypointPatch(PatchField.unchanged(), PatchField.unchanged(),
+                "list", "waypoint", aliceList.revision(), new WaypointPatch(PatchField.unchanged(), PatchField.unchanged(),
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(), PatchField.set(90),
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged()));
         handler.onWaypointEditRequest("Alice", privateRequest);
@@ -256,10 +319,11 @@ class C2SPacketHandlerTest {
     void failedPrivatePersistenceSendsNoSuccessfulResultOrDelta() throws Exception {
         TestSender sender = new TestSender();
         WaypointServerCore server = new WaypointServerCore(this.tempDir) { };
+        var saved = new WaypointList("list", 1, List.of(
+                new SimpleWaypoint("waypoint", "W", new WaypointPos(0, 64, 0), 0, 0, true)));
         Path file = server.withCollection(_959.server_waypoint.core.collection.WaypointCollectionKey.privateFor(
                 sender.playerActor("Alice").playerId()), files -> {
-            var manager = files.putWaypointList("minecraft:overworld", new WaypointList("list", 1, List.of(
-                    new SimpleWaypoint("waypoint", "W", new WaypointPos(0, 64, 0), 0, 0, true))));
+            var manager = files.putWaypointList("minecraft:overworld", saved);
             return manager.getDimensionFile();
         });
         java.nio.file.Files.delete(file);
@@ -269,7 +333,7 @@ class C2SPacketHandlerTest {
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.set(90), PatchField.unchanged(),
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged());
         handler.onWaypointEditRequest("Alice", new WaypointEditRequestMessage(WaypointScope.PRIVATE, 1,
-                "minecraft:overworld", "list", "waypoint", 1, patch));
+                "minecraft:overworld", "list", "waypoint", saved.revision(), patch));
         assertEquals(EditResultStatus.PERSISTENCE_FAILED, sender.lastResult().status());
         assertEquals(1, sender.packets.size());
     }
@@ -294,7 +358,8 @@ class C2SPacketHandlerTest {
                     PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged());
             org.slf4j.impl.StaticLoggerBinder.clear();
             handler.onWaypointEditRequest("player", new WaypointEditRequestMessage(WaypointScope.SHARED, 17L, "minecraft:overworld",
-                    "list", "waypoint", 1, patch));
+                    "list", "waypoint",
+                    server.getWaypointFileManager("minecraft:overworld").getWaypointListByName("list").revision(), patch));
             var events = org.slf4j.impl.StaticLoggerBinder.events().stream()
                     .filter(e -> e.startsWith("server_waypoint.actions ")).toList();
             assertEquals(1, events.size());
@@ -357,7 +422,8 @@ class C2SPacketHandlerTest {
             var patch = new WaypointPatch(PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                     PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                     PatchField.unchanged(), PatchField.unchanged(), PatchField.set(NamespacedId.parse(icon)));
-            var request = new WaypointEditRequestMessage(WaypointScope.SHARED, 17L, "minecraft:overworld", "list", "waypoint", 1, patch);
+            var request = new WaypointEditRequestMessage(WaypointScope.SHARED, 17L, "minecraft:overworld", "list", "waypoint",
+                    server.getWaypointFileManager("minecraft:overworld").getWaypointListByName("list").revision(), patch);
             for (MessageChunkBuffer frame : frames(request)) {
                 handler.onMessageChunk("player", frame);
             }
@@ -376,7 +442,7 @@ class C2SPacketHandlerTest {
             @Override
             public WaypointEditResult updateWaypoint(
                     EditTarget target,
-                    Integer expectedSyncNum,
+                    WaypointListRevision expectedRevision,
                     WaypointPatch patch,
                     Consumer<WaypointEditResult> preCommitAction,
                     Consumer<WaypointEditResult> resultAction
@@ -405,7 +471,7 @@ class C2SPacketHandlerTest {
             @Override
             public WaypointEditResult updateWaypoint(
                     EditTarget target,
-                    Integer expectedSyncNum,
+                    WaypointListRevision expectedRevision,
                     WaypointPatch patch,
                     Consumer<WaypointEditResult> preCommitAction,
                     Consumer<WaypointEditResult> resultAction
@@ -444,7 +510,7 @@ class C2SPacketHandlerTest {
                         false
                 ),
                 WaypointModificationType.ADD,
-                2
+                WaypointListRevision.fresh(2)
         );
 
         sender.broadcastChunkedMessage(sender.getBroadcastPlayers("source"), modification);
@@ -778,7 +844,7 @@ class C2SPacketHandlerTest {
                 "minecraft:overworld",
                 "list",
                 "waypoint",
-                1,
+                WaypointListRevision.fresh(1),
                 WaypointPatch.empty()
         );
     }

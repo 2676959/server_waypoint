@@ -67,7 +67,7 @@ public record WaypointData(
     /** A manual single-waypoint snapshot, independent of incremental revision checks. */
     public static WaypointData waypoint(WaypointScope scope, String dimensionName, WaypointList list, SimpleWaypoint waypoint) {
         return dimension(scope, Type.WAYPOINT, new DimensionWaypointData(dimensionName, List.of(
-                new WaypointList(list.name(), list.displayName(), list.getSyncNum(), List.of(waypoint))
+                new WaypointList(list.name(), list.displayName(), list.revision(), List.of(waypoint))
         )));
     }
 

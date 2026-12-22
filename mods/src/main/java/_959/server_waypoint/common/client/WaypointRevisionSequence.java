@@ -1,5 +1,6 @@
 package _959.server_waypoint.common.client;
 
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -9,14 +10,14 @@ public final class WaypointRevisionSequence {
     private WaypointRevisionSequence() {
     }
 
-    public static Decision classify(@Nullable Integer currentRevision, int incomingRevision) {
-        if (currentRevision == null) {
+    public static Decision classify(@Nullable WaypointListRevision currentRevision, WaypointListRevision incomingRevision) {
+        if (currentRevision == null || !currentRevision.sameGeneration(incomingRevision)) {
             return Decision.GAP;
         }
-        if (incomingRevision <= currentRevision) {
+        if (incomingRevision.syncNum() <= currentRevision.syncNum()) {
             return Decision.STALE;
         }
-        return (long) incomingRevision == (long) currentRevision + 1L
+        return (long) incomingRevision.syncNum() == (long) currentRevision.syncNum() + 1L
                 ? Decision.APPLY
                 : Decision.GAP;
     }

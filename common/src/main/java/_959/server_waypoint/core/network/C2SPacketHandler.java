@@ -171,8 +171,7 @@ public class C2SPacketHandler<S, K, P> {
                         listUpdates.add(WaypointList.build(listOnClient, WaypointList.REMOVE_LIST));
                     } else {
                         // updates of list for client
-                        int serverSyncNum = waypointList.getSyncNum();
-                        if (serverSyncNum != listSyncId.syncNum()) {
+                        if (!waypointList.revision().equals(listSyncId.revision())) {
                             listUpdates.add(waypointList);
                         }
                         allListsOnServer.remove(listOnClient);
@@ -319,7 +318,7 @@ public class C2SPacketHandler<S, K, P> {
                 request.waypointIdentifier(),
                 Objects.requireNonNull(result.afterSnapshot()),
                 _959.server_waypoint.core.waypoint.WaypointModificationType.UPDATE,
-                result.syncNum()
+                list.revision()
         );
     }
 

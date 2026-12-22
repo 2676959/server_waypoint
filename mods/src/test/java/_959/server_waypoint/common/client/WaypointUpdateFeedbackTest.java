@@ -142,7 +142,7 @@ class WaypointUpdateFeedbackTest {
 
     private static TranslatableComponent line(WaypointScope scope, WaypointModificationType type, boolean canTeleport) {
         var update = new WaypointModificationMessage(scope, DIMENSION, LIST.name(), LIST.displayName(),
-                WAYPOINT.name(), type == REMOVE ? null : WAYPOINT, type, 8);
+                WAYPOINT.name(), type == REMOVE ? null : WAYPOINT, type, LIST.revision().withSyncNum(8));
         var feedback = WaypointUpdateFeedback.Update.fromDelta(update, LIST, WAYPOINT);
         return chatLine(feedback, canTeleport);
     }

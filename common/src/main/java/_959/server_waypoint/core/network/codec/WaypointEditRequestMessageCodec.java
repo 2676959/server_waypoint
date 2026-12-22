@@ -16,7 +16,7 @@ public final class WaypointEditRequestMessageCodec {
         UtfStringCodec.encode(buf, request.dimensionName(), context);
         UtfStringCodec.encode(buf, request.listIdentifier(), context);
         UtfStringCodec.encode(buf, request.waypointIdentifier(), context);
-        buf.writeInt(request.expectedListRevision());
+        WaypointListRevisionCodec.encode(buf, request.expectedListRevision());
         WaypointPatchCodec.encode(buf, request.patch(), context);
     }
 
@@ -28,7 +28,7 @@ public final class WaypointEditRequestMessageCodec {
                 UtfStringCodec.decode(buf, context),
                 UtfStringCodec.decode(buf, context),
                 UtfStringCodec.decode(buf, context),
-                buf.readInt(),
+                WaypointListRevisionCodec.decode(buf),
                 WaypointPatchCodec.decode(buf, context)
         );
     }

@@ -2,7 +2,7 @@
 
 ## Server Waypoint 4.1.1
 
-4.1.1 keeps the client, server and Velocity protocols used by 4.1.0.
+**Update the server and client mod together.** 4.1.1 uses protocol 4 for waypoint sync. A 4.1.0 client cannot sync with a 4.1.1 server, or vice versa. The Velocity protocol is unchanged.
 
 ### Minecraft 26.4
 
@@ -12,6 +12,7 @@
 
 ### Fixes
 
+- Recreating a waypoint list under the same name now gives it a new ID. Reconnecting players receive the new list even if its revision counter matches the old one. The server rejects edits based on the deleted list and skips the affected dimension in pending uploads.
 - Each singleplayer save now has its own Private waypoint cache. Worlds with matching list names and revisions could previously show each other's waypoints.
 - Private lists remember whether you hid or collapsed them when you disconnect or switch servers, even if no further waypoint updates arrive.
 - Shared edits from the waypoint manager now refresh navigation and broadcast in revision order. On Folia, a simultaneous command in another region could cause clients to miss both updates.

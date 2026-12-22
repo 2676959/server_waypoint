@@ -4,6 +4,7 @@ import _959.server_waypoint.common.client.gui.render.WaypointIconRenderer;
 import _959.server_waypoint.core.WaypointFilesManagerCore;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import _959.server_waypoint.util.NamespacedId;
 import java.nio.file.Path;
@@ -57,7 +58,7 @@ class XaerosWorldMapIconsTest {
     @Test
     void openMapFollowsRenameRemovalAndListReplacementAtTheSameRevision(@TempDir Path dir) {
         var files = new WaypointFilesManagerCore(dir);
-        files.addWaypointFromRemoteServer(OVERWORLD, "Bases", "Bases", saved("Home", "minecraft:diamond"), 1);
+        files.addWaypointFromRemoteServer(OVERWORLD, "Bases", "Bases", saved("Home", "minecraft:diamond"), WaypointListRevision.fresh(1));
         assertEquals(0x55AAFF, icons.lookup(files, OVERWORLD, BASES, "Home").rgb());
 
         files.updateWaypointFromRemoteServer(OVERWORLD, "Bases", "Home", saved("Mine", "voxelmap:star"), 2);

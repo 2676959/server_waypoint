@@ -28,6 +28,7 @@ import _959.server_waypoint.core.network.message.WaypointModificationMessage;
 import _959.server_waypoint.core.network.message.WaypointListUpdateMessage;
 import _959.server_waypoint.common.client.render.OptimizedWaypointRenderer;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointModificationType;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointPos;
@@ -163,7 +164,8 @@ class ClientManualDownloadTest {
         SimpleWaypoint damaged = waypoint("spawn", 99);
         client.putWaypointList(DIMENSION, new WaypointList("cached", 7,
                 List.of(damaged, waypoint("personal", 25))));
-        WaypointList snapshot = new WaypointList("cached", 7, List.of(waypoint("spawn", 10)));
+        WaypointList snapshot = new WaypointList("cached", "cached", notificationList(WaypointScope.SHARED).revision(),
+                List.of(waypoint("spawn", 10)));
         receive(WaypointData.waypoint(WaypointScope.SHARED, DIMENSION, snapshot, snapshot.simpleWaypoints().get(0)));
 
         assertRefreshed(ClientWaypointSyncEvent.Type.WAYPOINT_ADDED);
@@ -230,11 +232,12 @@ class ClientManualDownloadTest {
         org.junit.jupiter.api.Assertions.assertTrue(local.isRendered());
         client.setMarkerVisible(client.collections().selection(ClientWaypointSource.SHARED, DIMENSION, "cached", "spawn"), false);
         receive(WaypointData.waypoint(WaypointScope.SHARED, DIMENSION,
-                new WaypointList("cached", 7, List.of(waypoint("spawn", 10))), waypoint("spawn", 10)));
+                notificationList(WaypointScope.SHARED), waypoint("spawn", 10)));
         org.junit.jupiter.api.Assertions.assertFalse(shared.isRendered(), "Download must not enable a hidden marker");
         client.setMarkerVisible(client.collections().selection(ClientWaypointSource.SHARED, DIMENSION, "cached", "spawn"), true);
         client.onWaypointModification(new _959.server_waypoint.core.network.message.WaypointModificationMessage(WaypointScope.SHARED,
-                DIMENSION, "cached", "cached", null, null, _959.server_waypoint.core.waypoint.WaypointModificationType.REMOVE_LIST, 8));
+                DIMENSION, "cached", "cached", null, null, _959.server_waypoint.core.waypoint.WaypointModificationType.REMOVE_LIST,
+                notificationList(WaypointScope.SHARED).revision().withSyncNum(8)));
         org.junit.jupiter.api.Assertions.assertFalse(shared.isRendered());
         org.junit.jupiter.api.Assertions.assertTrue(local.isRendered());
     }
@@ -264,7 +267,8 @@ class ClientManualDownloadTest {
         assertEquals(localId, local.renderId);
         var shared = client.getWaypointFileManager(DIMENSION).getWaypointListByName("cached").getWaypointByName("spawn");
         client.onWaypointModification(new _959.server_waypoint.core.network.message.WaypointModificationMessage(WaypointScope.PRIVATE,
-                DIMENSION, "cached", "cached", null, null, _959.server_waypoint.core.waypoint.WaypointModificationType.REMOVE_LIST, 8));
+                DIMENSION, "cached", "cached", null, null, _959.server_waypoint.core.waypoint.WaypointModificationType.REMOVE_LIST,
+                notificationList(WaypointScope.PRIVATE).revision().withSyncNum(8)));
         org.junit.jupiter.api.Assertions.assertFalse(privateMarker.isRendered());
         org.junit.jupiter.api.Assertions.assertTrue(shared.isRendered());
         assertEquals(localId, local.renderId);
@@ -412,6 +416,50 @@ class ClientManualDownloadTest {
 
     @ParameterizedTest
     @EnumSource(WaypointScope.class)
+    void recreatedListRejectsDelayedDeltaFromPreviousGeneration(WaypointScope scope) throws Exception {
+        syncNotificationFixture(scope, List.of());
+        var delayed = delta(scope, ADD, null, namedWaypoint("old", "Old"), 8);
+        var replacement = WaypointList.build("cached", 7);
+        receive(WaypointData.updates(scope, List.of(new DimensionWaypointData(DIMENSION, List.of(replacement)))));
+        receive(delayed);
+
+        assertEquals(replacement.revision(), notificationList(scope).revision());
+        assertTrue(notificationList(scope).isEmpty());
+        assertTrue(updateNotifications.isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(WaypointScope.class)
+    void delayedListRenameCannotReplaceRecreatedList(WaypointScope scope) throws Exception {
+        syncNotificationFixture(scope, List.of());
+        var old = notificationList(scope).revision();
+        var delayed = new WaypointListUpdateMessage(scope, DIMENSION, "cached",
+                new WaypointList("renamed", "Renamed", old.withSyncNum(8), List.of()));
+        var replacement = WaypointList.build("cached", 7);
+        receive(WaypointData.updates(scope, List.of(new DimensionWaypointData(DIMENSION, List.of(replacement)))));
+        receive(delayed);
+
+        assertEquals(replacement.revision(), notificationList(scope).revision());
+        assertTrue(updateNotifications.isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(WaypointScope.class)
+    void firstWaypointDeltaPreservesServerGenerationForReconnect(WaypointScope scope) throws Exception {
+        syncNotificationFixture(scope, List.of());
+        var revision = WaypointListRevision.fresh(WaypointList.SERVER_N + 1);
+        receive(new WaypointModificationMessage(scope, DIMENSION, "new", "New", null,
+                namedWaypoint("home", "Home"), ADD, revision));
+
+        var request = scope == WaypointScope.SHARED ? client.getClientUpdateRequestMessage()
+                : client.collections().updateRequest(ClientWaypointSource.PRIVATE);
+        var cached = request.dimensionSyncIds().stream().filter(d -> d.dimensionName().equals(DIMENSION))
+                .flatMap(d -> d.listSyncIds().stream()).filter(id -> id.listName().equals("new")).findFirst().orElseThrow();
+        assertEquals(revision, cached.revision());
+    }
+
+    @ParameterizedTest
+    @EnumSource(WaypointScope.class)
     void appliedWaypointDeltasNotifyOncePerMutation(WaypointScope scope) throws Exception {
         syncNotificationFixture(scope, List.of());
         var lastMapEvent = xaero.lastEvent;
@@ -446,11 +494,11 @@ class ClientManualDownloadTest {
     void appliedListChangesNotifyOnceUsingTheCurrentDisplayName(WaypointScope scope) throws Exception {
         syncNotificationFixture(scope, List.of());
         var created = new WaypointModificationMessage(scope, DIMENSION, "old", "Old List",
-                null, null, ADD_LIST, WaypointList.SERVER_N);
+                null, null, ADD_LIST, WaypointListRevision.fresh(WaypointList.SERVER_N));
         var edited = new WaypointListUpdateMessage(scope, DIMENSION, "old",
-                new WaypointList("new", "New List", WaypointList.SERVER_N + 1, List.of()));
+                new WaypointList("new", "New List", created.revision().withSyncNum(WaypointList.SERVER_N + 1), List.of()));
         var removed = new WaypointModificationMessage(scope, DIMENSION, "new", "New List",
-                null, null, REMOVE_LIST, WaypointList.SERVER_N + 2);
+                null, null, REMOVE_LIST, created.revision().withSyncNum(WaypointList.SERVER_N + 2));
         for (var change : List.of(created, edited, removed)) {
             receive(change);
             receive(change);
@@ -497,7 +545,7 @@ class ClientManualDownloadTest {
         accessField.setAccessible(true);
         accessField.set(client, access);
         var selection = access.capture(ClientWaypointSource.PRIVATE, DIMENSION, "cached", "home");
-        var completion = client.access().edit(selection, 7, WaypointPatch.empty());
+        var completion = client.access().edit(selection, notificationList(WaypointScope.PRIVATE).revision(), WaypointPatch.empty());
         var edited = namedWaypoint("camp", "Camp Alpha");
         var result = new WaypointEditResultMessage(WaypointScope.PRIVATE, request.get().requestId(),
                 EditResultStatus.SUCCESS, DIMENSION, "cached", "home", edited, 8);
@@ -592,9 +640,10 @@ class ClientManualDownloadTest {
                 .getWaypointFileManager(DIMENSION).getWaypointListByName("cached");
     }
 
-    private static WaypointModificationMessage delta(WaypointScope scope, WaypointModificationType type,
+    private WaypointModificationMessage delta(WaypointScope scope, WaypointModificationType type,
                                                       String previousName, SimpleWaypoint waypoint, int revision) {
-        return new WaypointModificationMessage(scope, DIMENSION, "cached", "cached", previousName, waypoint, type, revision);
+        return new WaypointModificationMessage(scope, DIMENSION, "cached", "cached", previousName, waypoint, type,
+                notificationList(scope).revision().withSyncNum(revision));
     }
 
     private static WaypointPatch displayNamePatch(String displayName) {

@@ -140,7 +140,8 @@ public final class ClientWaypointAccess {
     }
     private static boolean hasControl(String value) { return value.codePoints().anyMatch(Character::isISOControl); }
 
-    public CompletableFuture<Outcome> edit(ClientWaypointSelection selection, int expectedRevision, WaypointPatch patch) {
+    public CompletableFuture<Outcome> edit(ClientWaypointSelection selection, WaypointListRevision expectedRevision, WaypointPatch patch) {
+        Objects.requireNonNull(expectedRevision, "expectedRevision");
         Outcome failure = unavailable(selection, Action.EDIT);
         if (failure != null) return CompletableFuture.completedFuture(failure);
         if (selection.waypointIdentifier() == null) return CompletableFuture.completedFuture(Outcome.of(Status.REJECTED));
@@ -225,7 +226,7 @@ public final class ClientWaypointAccess {
         }
         try {
             return profiles.mutate(selection, files -> {
-                var result = files.updateWaypointList(EditTarget.list(selection.dimensionName(), selection.listIdentifier()), list.getSyncNum(), patch, ignored -> {});
+                var result = files.updateWaypointList(EditTarget.list(selection.dimensionName(), selection.listIdentifier()), list.revision(), patch, ignored -> {});
                 return new Outcome(result.status() == EditResultStatus.SUCCESS ? Status.SAVED : Status.REJECTED, result.status(), null);
             });
         } catch (IOException exception) { return Outcome.of(Status.PERSISTENCE_FAILED); }

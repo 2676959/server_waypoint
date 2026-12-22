@@ -1080,10 +1080,10 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
             boolean dimensionListChanged = manager == null;
             WaypointList cachedList = manager == null ? null : manager.getWaypointListByName(snapshot.name());
             // One waypoint cannot certify the revision of the rest of its list.
-            if (cachedList == null || cachedList.getSyncNum() != snapshot.getSyncNum()) {
+            if (cachedList == null || !cachedList.revision().equals(snapshot.revision())) {
                 this.synchronizationTracker.markOutOfSync(dimensionName, snapshot.name());
             }
-            int revision = cachedList == null ? WaypointList.SERVER_N - 1 : cachedList.getSyncNum();
+            var revision = cachedList == null ? snapshot.revision().withSyncNum(WaypointList.SERVER_N - 1) : cachedList.revision();
             this.addWaypointFromRemoteServer(dimensionName, snapshot.name(), snapshot.displayName(), waypoint, revision);
             try {
                 this.saveWaypointFile(this.getWaypointFileManager(dimensionName));
@@ -1132,13 +1132,12 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
             final SimpleWaypoint waypoint = buffer.waypoint();
             switch (modificationType) {
                 case ADD, RESTORE -> {
-                    int syncId = buffer.syncId();
                     SimpleWaypoint liveWaypoint = this.addWaypointFromRemoteServer(
                             dimensionName,
                             listName,
                             listDisplayName,
                             waypoint,
-                            syncId
+                            buffer.revision()
                     );
                     fileManager = this.getWaypointFileManager(dimensionName);
                     this.saveWaypointFile(fileManager);
@@ -1198,7 +1197,7 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
                     if (fileManager == null) {
                         fileManager = this.addWaypointFileManager(dimensionName);
                     }
-                    WaypointList waypointList = WaypointList.buildByServer(listName, listDisplayName);
+                    WaypointList waypointList = new WaypointList(listName, listDisplayName, buffer.revision(), List.of());
                     fileManager = this.putWaypointList(dimensionName, waypointList);
                     updateWaypointManagerView(dimensionName, dimensionListChanged);
                     this.saveWaypointFile(fileManager);
@@ -1258,8 +1257,8 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         return this.synchronizationTracker.shouldApplyIncremental(
                 message.dimensionName(),
                 message.listName(),
-                currentList.getSyncNum(),
-                message.syncId()
+                currentList.revision(),
+                message.revision()
         );
     }
 
@@ -1291,9 +1290,10 @@ public class WaypointClientMod extends WaypointFilesManagerCore implements Messa
         WaypointList current = previous == null
                 ? fileManager.getWaypointListByName(updated.name())
                 : previous;
-        if (!replacesOutOfSyncList
-                && current != null
-                && updated.getSyncNum() <= current.getSyncNum()) {
+        if (current != null && !current.revision().sameGeneration(updated.revision())) {
+            return;
+        }
+        if (!replacesOutOfSyncList && current != null && updated.getSyncNum() <= current.getSyncNum()) {
             return;
         }
         boolean notify = current != null && updated.getSyncNum() > current.getSyncNum();

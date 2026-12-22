@@ -3,7 +3,7 @@ package _959.server_waypoint.core.network.codec;
 import _959.server_waypoint.core.collection.WaypointScope;
 import io.netty.buffer.ByteBuf;
 
-/** Protocol 3 uses only backend scopes; no owner identity is accepted from the wire. */
+/** Only backend scopes travel over the wire. The server determines the owner. */
 public final class WaypointScopeCodec {
     private WaypointScopeCodec() { }
 

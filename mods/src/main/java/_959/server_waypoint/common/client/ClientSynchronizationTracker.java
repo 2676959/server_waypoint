@@ -1,5 +1,6 @@
 package _959.server_waypoint.common.client;
 
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.network.ChunkedMessageRegistry;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,8 +41,8 @@ public final class ClientSynchronizationTracker {
     public boolean shouldApplyIncremental(
             String dimensionName,
             String listName,
-            @Nullable Integer currentRevision,
-            int incomingRevision
+            @Nullable WaypointListRevision currentRevision,
+            WaypointListRevision incomingRevision
     ) {
         if (this.isOutOfSync(dimensionName, listName)) {
             return false;

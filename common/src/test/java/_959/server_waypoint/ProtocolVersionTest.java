@@ -2,14 +2,16 @@ package _959.server_waypoint;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /** A version a 3.0.4 peer also sends lets it pass the version check while its packets mean something else. */
 class ProtocolVersionTest {
     @Test
-    void restoreDeltasRequireProtocolThreeAndTheSameChannelVersion() {
-        org.junit.jupiter.api.Assertions.assertEquals(3, ProtocolVersion.PROTOCOL_VERSION);
-        org.junit.jupiter.api.Assertions.assertEquals("3", ProtocolVersion.PROTOCOL_VERSION_STRING);
+    void listGenerationsAdvanceThePublicProtocolOnceFromRelease410() {
+        int release410Protocol = 3;
+        assertEquals(release410Protocol + 1, ProtocolVersion.PROTOCOL_VERSION);
+        assertEquals(Integer.toString(ProtocolVersion.PROTOCOL_VERSION), ProtocolVersion.PROTOCOL_VERSION_STRING);
     }
 
     @Test

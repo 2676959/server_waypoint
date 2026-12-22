@@ -10,6 +10,7 @@ import _959.server_waypoint.core.edit.PatchField;
 import _959.server_waypoint.util.NamespacedId;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -238,11 +239,11 @@ public class WaypointFileManager {
         return this.readState(() -> this.waypointListMap.get(name));
     }
 
-    Map<String, Integer> snapshotListRevisions() {
+    Map<String, WaypointListRevision> snapshotListRevisions() {
         return this.readState(() -> {
-            Map<String, Integer> revisions = new HashMap<>(this.waypointListMap.size());
+            Map<String, WaypointListRevision> revisions = new HashMap<>(this.waypointListMap.size());
             for (Map.Entry<String, WaypointList> entry : this.waypointListMap.entrySet()) {
-                revisions.put(entry.getKey(), entry.getValue().getSyncNum());
+                revisions.put(entry.getKey(), entry.getValue().revision());
             }
             return Map.copyOf(revisions);
         });
@@ -388,18 +389,18 @@ public class WaypointFileManager {
             String listName,
             String listDisplayName,
             SimpleWaypoint waypoint,
-            int syncId
+            WaypointListRevision revision
     ) {
         return this.writeState(() -> {
             WaypointList waypointList = this.waypointListMap.get(listName);
             if (waypointList == null) {
-                waypointList = WaypointList.build(listName, listDisplayName, syncId);
+                waypointList = new WaypointList(listName, listDisplayName, revision, List.of());
                 this.putWaypointList(waypointList);
             }
             return waypointList.addFromRemoteServer(
                     this.mutationAuthority,
                     waypoint,
-                    syncId
+                    revision.syncNum()
             );
         });
     }
@@ -533,12 +534,12 @@ public class WaypointFileManager {
 
     WaypointListEditResult updateWaypointList(
             String listIdentifier,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointListPatch patch
     ) {
         return this.updateWaypointList(
                 listIdentifier,
-                expectedSyncNum,
+                expectedRevision,
                 patch,
                 ignored -> {
                 }
@@ -547,7 +548,7 @@ public class WaypointFileManager {
 
     WaypointListEditResult updateWaypointList(
             String listIdentifier,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointListPatch patch,
             Consumer<WaypointListEditResult> preCommitAction
     ) {
@@ -561,7 +562,7 @@ public class WaypointFileManager {
                         null
                 );
             }
-            if (expectedSyncNum != null && waypointList.getSyncNum() != expectedSyncNum) {
+            if (expectedRevision != null && !waypointList.revision().equals(expectedRevision)) {
                 WaypointList snapshot = waypointList.deepCopy();
                 return new WaypointListEditResult(
                         EditResultStatus.STALE_REVISION,
@@ -634,13 +635,13 @@ public class WaypointFileManager {
     WaypointEditResult updateWaypoint(
             String listIdentifier,
             String waypointIdentifier,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointPatch patch
     ) {
         return this.updateWaypoint(
                 listIdentifier,
                 waypointIdentifier,
-                expectedSyncNum,
+                expectedRevision,
                 patch,
                 ignored -> {
                 }
@@ -650,7 +651,7 @@ public class WaypointFileManager {
     WaypointEditResult updateWaypoint(
             String listIdentifier,
             String waypointIdentifier,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointPatch patch,
             Consumer<WaypointEditResult> preCommitAction
     ) {
@@ -666,7 +667,7 @@ public class WaypointFileManager {
                         0
                 );
             }
-            if (expectedSyncNum != null && waypointList.getSyncNum() != expectedSyncNum) {
+            if (expectedRevision != null && !waypointList.revision().equals(expectedRevision)) {
                 SimpleWaypoint current = waypointList.getWaypointByName(waypointIdentifier);
                 return new WaypointEditResult(
                         EditResultStatus.STALE_REVISION,

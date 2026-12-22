@@ -1,40 +1,17 @@
 package _959.server_waypoint.core.network;
 
-import _959.server_waypoint.core.network.codec.PairCodec;
 import _959.server_waypoint.core.network.codec.UtfStringCodec;
-import _959.server_waypoint.util.Pair;
+import _959.server_waypoint.core.network.codec.WaypointListRevisionCodec;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import io.netty.buffer.ByteBuf;
 
-public class WaypointListSyncIdentifier extends Pair<String, Integer> {
-    public WaypointListSyncIdentifier(String listName, Integer syncNum) {
-        super(listName, syncNum);
-    }
-
-    public String listName() {
-        return this.left;
-    }
-
-    public Integer syncNum() {
-        return this.right;
-    }
-
-    public static void encode(ByteBuf buf, WaypointListSyncIdentifier listSyncId, EncodingContext context) {
-        PairCodec.encode(
-                buf,
-                listSyncId,
-                UtfStringCodec::encode,
-                (target, value, ignored) -> target.writeInt(value),
-                context
-        );
+public record WaypointListSyncIdentifier(String listName, WaypointListRevision revision) {
+    public static void encode(ByteBuf buf, WaypointListSyncIdentifier id, EncodingContext context) {
+        UtfStringCodec.encode(buf, id.listName(), context);
+        WaypointListRevisionCodec.encode(buf, id.revision());
     }
 
     public static WaypointListSyncIdentifier decode(ByteBuf buf, DecodingContext context) {
-        return PairCodec.decode(
-                buf,
-                UtfStringCodec::decode,
-                (target, ignored) -> target.readInt(),
-                WaypointListSyncIdentifier::new,
-                context
-        );
+        return new WaypointListSyncIdentifier(UtfStringCodec.decode(buf, context), WaypointListRevisionCodec.decode(buf));
     }
 }

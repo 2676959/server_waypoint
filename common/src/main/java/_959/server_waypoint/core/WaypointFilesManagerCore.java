@@ -2,6 +2,7 @@ package _959.server_waypoint.core;
 
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import _959.server_waypoint.core.edit.EditResultStatus;
 import _959.server_waypoint.core.edit.EditTarget;
@@ -278,13 +279,13 @@ public class WaypointFilesManagerCore {
 
     public WaypointListEditResult updateWaypointList(
             EditTarget target,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointListPatch patch,
             Consumer<WaypointListEditResult> resultAction
     ) {
         return this.updateWaypointList(
                 target,
-                expectedSyncNum,
+                expectedRevision,
                 patch,
                 ignored -> {
                 },
@@ -294,7 +295,7 @@ public class WaypointFilesManagerCore {
 
     public WaypointListEditResult updateWaypointList(
             EditTarget target,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointListPatch patch,
             Consumer<WaypointListEditResult> preCommitAction,
             Consumer<WaypointListEditResult> resultAction
@@ -315,7 +316,7 @@ public class WaypointFilesManagerCore {
                             )
                             : fileManager.updateWaypointList(
                                     target.listIdentifier(),
-                                    expectedSyncNum,
+                                    expectedRevision,
                                     patch,
                                     preCommitAction
                             );
@@ -326,13 +327,13 @@ public class WaypointFilesManagerCore {
 
     public WaypointEditResult updateWaypoint(
             EditTarget target,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointPatch patch,
             Consumer<WaypointEditResult> resultAction
     ) {
         return this.updateWaypoint(
                 target,
-                expectedSyncNum,
+                expectedRevision,
                 patch,
                 ignored -> {
                 },
@@ -342,7 +343,7 @@ public class WaypointFilesManagerCore {
 
     public WaypointEditResult updateWaypoint(
             EditTarget target,
-            @Nullable Integer expectedSyncNum,
+            @Nullable WaypointListRevision expectedRevision,
             WaypointPatch patch,
             Consumer<WaypointEditResult> preCommitAction,
             Consumer<WaypointEditResult> resultAction
@@ -366,7 +367,7 @@ public class WaypointFilesManagerCore {
                             : fileManager.updateWaypoint(
                                     target.listIdentifier(),
                                     target.requiredWaypointIdentifier(),
-                                    expectedSyncNum,
+                                    expectedRevision,
                                     patch,
                                     preCommitAction
                             );
@@ -518,14 +519,14 @@ public class WaypointFilesManagerCore {
             String listName,
             String listDisplayName,
             SimpleWaypoint waypoint,
-            int syncId
+            WaypointListRevision revision
     ) {
         return this.mutateDimension(dimensionName, () -> {
             WaypointFileManager fileManager = this.getOrCreateWaypointFileManagerLocked(
                     dimensionName,
                     new AtomicBoolean()
             );
-            return fileManager.addWaypointFromRemoteServer(listName, listDisplayName, waypoint, syncId);
+            return fileManager.addWaypointFromRemoteServer(listName, listDisplayName, waypoint, revision);
         });
     }
 
@@ -1337,11 +1338,11 @@ public class WaypointFilesManagerCore {
 
     public static final class DimensionRevision {
         private final @Nullable WaypointFileManager fileManager;
-        private final Map<String, Integer> listRevisions;
+        private final Map<String, WaypointListRevision> listRevisions;
 
         private DimensionRevision(
                 @Nullable WaypointFileManager fileManager,
-                Map<String, Integer> listRevisions
+                Map<String, WaypointListRevision> listRevisions
         ) {
             this.fileManager = fileManager;
             this.listRevisions = Map.copyOf(listRevisions);

@@ -1,5 +1,6 @@
 package _959.server_waypoint.core.network.message;
 
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.core.network.WaypointScopedMessage;
 import _959.server_waypoint.core.network.ChunkedMessageRegistry;
@@ -15,10 +16,15 @@ public record WaypointModificationMessage(
         String waypointName,
         SimpleWaypoint waypoint,
         WaypointModificationType type,
-        int syncId) implements WaypointScopedMessage {
+        WaypointListRevision revision) implements WaypointScopedMessage {
     public WaypointModificationMessage {
         java.util.Objects.requireNonNull(scope, "scope");
+        java.util.Objects.requireNonNull(revision, "revision");
         waypoint = waypoint == null ? null : new SimpleWaypoint(waypoint);
+    }
+
+    public int syncId() {
+        return revision.syncNum();
     }
 
     @Override

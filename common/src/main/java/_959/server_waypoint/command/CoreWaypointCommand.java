@@ -110,7 +110,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.*;
 
 import static _959.server_waypoint.core.WaypointServerCore.CONFIG;
-import static _959.server_waypoint.core.waypoint.WaypointList.SERVER_N;
 import static _959.server_waypoint.core.waypoint.WaypointModificationType.ADD_LIST;
 import static _959.server_waypoint.core.waypoint.WaypointModificationType.REMOVE_LIST;
 import static _959.server_waypoint.text.FormattedTextHelper.*;
@@ -1635,14 +1634,15 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                     patch,
                     result -> {
                         if (result.status() == EditResultStatus.SUCCESS) {
+                            WaypointList list = Objects.requireNonNull(result.listSnapshot());
                             ChunkedMessageManager.validateEncodable(new WaypointModificationMessage(
                                     commandMode.get(), dimensionName,
-                                    Objects.requireNonNull(result.listSnapshot()).name(),
-                                    Objects.requireNonNull(result.listSnapshot()).displayName(),
+                                    list.name(),
+                                    list.displayName(),
                                     Objects.requireNonNull(result.beforeSnapshot()).name(),
                                     Objects.requireNonNull(result.afterSnapshot()),
                                     WaypointModificationType.UPDATE,
-                                    result.syncNum()
+                                    list.revision()
                             ));
                         }
                     },
@@ -1667,7 +1667,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                                 before.name(),
                                 after,
                                 WaypointModificationType.UPDATE,
-                                result.syncNum()
+                                list.revision()
                         );
                         Component actor = actorName(source);
                         this.broadcast(source, update, dims -> Broadcasts.updated(dims, actor, dimensionName, list, after));
@@ -1750,7 +1750,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                                             waypoint.name(),
                                             waypoint,
                                             WaypointModificationType.RESTORE,
-                                            result.syncNum()
+                                            list.revision().withSyncNum(result.syncNum())
                                     ), dims -> Broadcasts.restored(dims, actor, entry.dimensionName(), list, waypoint));
                                     sendMessage(source, Results.restored(dimensions(source),
                                             entry.dimensionName(), list, waypoint));
@@ -1789,7 +1789,9 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                     case ADDED -> {
                         WaypointList created = result.waypointList();
                         Component actor = actorName(source);
-                        this.broadcast(source, new WaypointModificationMessage(commandMode.get(), dimensionName, listName, listName, null, null, ADD_LIST, SERVER_N),
+                        this.broadcast(source, new WaypointModificationMessage(
+                                commandMode.get(), dimensionName, listName, listName, null, null,
+                                ADD_LIST, created.revision().withSyncNum(WaypointList.SERVER_N)),
                                 dims -> Broadcasts.createdList(dims, actor, dimensionName, created));
                         sendMessage(source, Results.createdList(dimensions(source), dimensionName, created));
                         saveChanges(source, result.fileManager(), "list_add", "dimension", dimensionName, "list", listName);
@@ -1836,7 +1838,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                             added.name(),
                             added,
                             WaypointModificationType.ADD,
-                            result.syncNum()
+                            list.revision().withSyncNum(result.syncNum())
                     ), dims -> Broadcasts.added(dims, actor, dimensionName, list, added));
                     sendMessage(source, Results.added(dimensions(source), dimensionName, list, added));
                 }
@@ -1916,7 +1918,9 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                     WaypointFileManager fileManager = Objects.requireNonNull(result.fileManager());
                     WaypointList waypointList = Objects.requireNonNull(result.waypointList());
                     Component actor = actorName(source);
-                    this.broadcast(source, new WaypointModificationMessage(commandMode.get(), dimensionName, listName, waypointList.displayName(), null, null, REMOVE_LIST, waypointList.getSyncNum() + 1),
+                    this.broadcast(source, new WaypointModificationMessage(
+                            commandMode.get(), dimensionName, listName, waypointList.displayName(), null, null,
+                            REMOVE_LIST, waypointList.revision().withSyncNum(waypointList.getSyncNum() + 1)),
                             dims -> Broadcasts.removedList(dims, actor, dimensionName, waypointList));
                     sendMessage(source, Results.removedList(dimensions(source), dimensionName, waypointList));
                     saveChanges(source, fileManager, "list_remove", "dimension", dimensionName, "list", listName);
@@ -1941,16 +1945,16 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                     WaypointFileManager fileManager = Objects.requireNonNull(result.fileManager());
                     SimpleWaypoint waypoint = Objects.requireNonNull(result.waypointSnapshot());
                     saveChanges(source, fileManager, "remove", "dimension", dimensionName, "list", listName, "waypoint", name);
+                    WaypointList list = Objects.requireNonNull(result.waypointList());
                     WaypointModificationMessage buffer = new WaypointModificationMessage(
                             commandMode.get(), dimensionName,
                             listName,
-                            Objects.requireNonNull(result.waypointList()).displayName(),
+                            list.displayName(),
                             name,
                             waypoint,
                             WaypointModificationType.REMOVE,
-                            result.syncNum()
+                            list.revision().withSyncNum(result.syncNum())
                     );
-                    WaypointList list = Objects.requireNonNull(result.waypointList());
                     this.navigationService.removeTarget(new NavigationTarget(
                             collectionKey(), dimensionName, list, waypoint));
                     Component actor = actorName(source);

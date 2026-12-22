@@ -36,7 +36,7 @@ public final class WaypointModificationMessageCodec {
             // already has enough information for actions on a waypoint list
             case ADD_LIST, REMOVE_LIST -> {}
         }
-        buf.writeInt(modification.syncId());
+        WaypointListRevisionCodec.encode(buf, modification.revision());
     }
 
     public static WaypointModificationMessage decode(ByteBuf buf, DecodingContext context) {
@@ -69,7 +69,6 @@ public final class WaypointModificationMessageCodec {
             case ADD_LIST, REMOVE_LIST -> {
             }
         }
-        int syncId = buf.readInt();
         return new WaypointModificationMessage(
                 scope,
                 dimensionName,
@@ -78,7 +77,7 @@ public final class WaypointModificationMessageCodec {
                 waypointName,
                 waypoint,
                 type,
-                syncId
+                WaypointListRevisionCodec.decode(buf)
         );
     }
 }

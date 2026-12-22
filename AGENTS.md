@@ -8,6 +8,11 @@
 - When writing commit messages, follow the Conventional Commits 1.0.0 summary in [`docs/tips/commit-messages.md`](docs/tips/commit-messages.md).
 - When implementing new features or making changes on existing features, do not write any code for handling backward compatibility unless you are asked to do this.
 
+# Protocol Versioning
+
+- When preparing a public release, check the protocol version in the last public release. Keep that number for compatible changes. For incompatible changes, increment it by exactly one, regardless of how many changes occurred during development.
+- Development protocol numbers are temporary and do not reserve public numbers. If the last public release used protocol 3, the next incompatible public release uses 4 even if development builds already used 4 or 5.
+
 # Project Structure
 
 This Minecraft modding project has six subprojects: "cross-server", "common", "paper", "mods", "proxy-common", and "velocity".

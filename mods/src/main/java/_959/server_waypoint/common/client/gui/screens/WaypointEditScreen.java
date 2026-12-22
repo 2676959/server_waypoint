@@ -9,6 +9,7 @@ import _959.server_waypoint.common.client.util.ColorHelper;
 import _959.server_waypoint.core.edit.WaypointPatch;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import _959.server_waypoint.text.chat.DimensionStyle;
 import net.minecraft.client.gui.screens.Screen;
@@ -29,7 +30,7 @@ public class WaypointEditScreen extends AbstractWaypointPropertiesScreen {
     private java.util.concurrent.CompletableFuture<ClientWaypointAccess.Outcome> pending;
 
     private final String listDisplayName;
-    private final int expectedListRevision;
+    private final @Nullable WaypointListRevision expectedListRevision;
     private final TranslucentButton saveButton;
     private final TranslucentButton resetButton;
     private final EditResponseDeadline responseDeadline = new EditResponseDeadline();
@@ -67,7 +68,7 @@ public class WaypointEditScreen extends AbstractWaypointPropertiesScreen {
         );
         this.listDisplayName = listDisplayName;
         WaypointList waypointList = access.list(selection);
-        this.expectedListRevision = waypointList == null ? 0 : waypointList.getSyncNum();
+        this.expectedListRevision = waypointList == null ? null : waypointList.revision();
         this.saveButton = TranslucentButton.fitted(Component.translatable("waypoint.save.button"), this::submitForm);
         this.resetButton = TranslucentButton.fitted(Component.translatable("waypoint.reset.button"), this::resetProperties);
         this.nameEditBox.setSuggestionsProvider(
@@ -150,6 +151,10 @@ public class WaypointEditScreen extends AbstractWaypointPropertiesScreen {
 
     @Override
     protected void submit() {
+        if (this.expectedListRevision == null) {
+            this.showOutcome(ClientWaypointAccess.Outcome.of(ClientWaypointAccess.Status.OBSOLETE));
+            return;
+        }
         this.responseDeadline.begin(0, System.nanoTime());
         this.pending = this.access.edit(this.selection, this.expectedListRevision, this.buildPatch());
         this.finishPending();

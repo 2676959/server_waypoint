@@ -1133,7 +1133,7 @@ public class WaypointListWidget extends TreeViewWidget<WaypointListWidget.RowNod
         private final List<SimpleWaypoint> waypoints;
 
         private ViewWaypointList(WaypointList source, List<SimpleWaypoint> waypoints) {
-            super(source.name(), source.displayName(), source.getSyncNum(), waypoints);
+            super(source.name(), source.displayName(), source.revision(), waypoints);
             this.source = source;
             this.waypoints = waypoints;
         }

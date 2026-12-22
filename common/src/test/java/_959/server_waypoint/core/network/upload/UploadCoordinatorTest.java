@@ -564,6 +564,31 @@ class UploadCoordinatorTest {
     }
 
     @Test
+    void destructiveUploadRejectsRecreatedListAtSameRevision() {
+        var server = server();
+        String dimension = "minecraft:overworld";
+        var first = server.addWaypoint(dimension, "list", waypoint("original", 0), ignored -> {});
+        var coordinator = coordinator(server);
+        var request = coordinator.begin("player", UploadTarget.XAERO, UploadScope.DIMENSION,
+                UploadConflictPolicy.LOCAL, true, List.of(dimension), null, null,
+                new PlayerActionLog.Actor(null, "TestSender")).request();
+        server.removeWaypoint(dimension, "list", "original", ignored -> {});
+        server.removeWaypointList(dimension, "list", ignored -> {});
+        var replacement = server.addWaypoint(dimension, "list", waypoint("replacement", 1), ignored -> {});
+        assertEquals(first.syncNum(), replacement.syncNum());
+
+        org.slf4j.impl.StaticLoggerBinder.clear();
+        coordinator.onUpload("player", uploadData(request, dimension, "list", List.of(waypoint("original", 0))));
+
+        assertTrue(org.slf4j.impl.StaticLoggerBinder.events().stream()
+                .anyMatch(event -> event.contains("request=" + request.requestId()) && event.contains("stale_dimensions=1")));
+        var list = server.getWaypointFileManager(dimension).getWaypointListByName("list");
+        assertNotNull(list.getWaypointByName("replacement"));
+        assertNull(list.getWaypointByName("original"));
+        assertEquals(replacement.syncNum(), list.getSyncNum());
+    }
+
+    @Test
     void destructiveUploadRejectsDimensionChangedAfterRequestBegan() {
         WaypointServerCore server = server();
         server.addWaypoint(

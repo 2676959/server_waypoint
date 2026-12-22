@@ -4,7 +4,6 @@ import _959.server_waypoint.core.WaypointFilesManagerCore;
 import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.core.network.WaypointScopedMessage;
 import _959.server_waypoint.core.network.DimensionSyncIdentifier;
-import _959.server_waypoint.core.network.WaypointListSyncIdentifier;
 import _959.server_waypoint.core.network.data.*;
 import _959.server_waypoint.core.network.message.*;
 import _959.server_waypoint.core.waypoint.*;
@@ -164,7 +163,7 @@ public final class ClientWaypointCollections {
         if (source == ClientWaypointSource.LOCAL) throw new IllegalArgumentException("Local cannot request server data");
         var dimensions = new ArrayList<DimensionSyncIdentifier>();
         files(source).getFileManagerMap().forEach((dimension, manager) -> dimensions.add(new DimensionSyncIdentifier(dimension,
-                manager.getWaypointLists().stream().map(list -> new WaypointListSyncIdentifier(list.name(), list.getSyncNum())).toList())));
+                manager.getWaypointLists().stream().map(WaypointList::getIdentifier).toList())));
         return new ClientUpdateRequestMessage(source.serverScope(), dimensions);
     }
 
@@ -236,12 +235,12 @@ public final class ClientWaypointCollections {
                     if (delta.type() != WaypointModificationType.REMOVE_LIST) tracker.markOutOfSync(delta.dimensionName(), delta.listName());
                     return ApplyResult.REJECTED;
                 }
-            } else if (!tracker.shouldApplyIncremental(delta.dimensionName(), delta.listName(), list.getSyncNum(), delta.syncId())) return ApplyResult.REJECTED;
+            } else if (!tracker.shouldApplyIncremental(delta.dimensionName(), delta.listName(), list.revision(), delta.revision())) return ApplyResult.REJECTED;
             var dimension = delta.dimensionName();
             var listName = delta.listName();
             switch (delta.type()) {
                 case ADD, RESTORE -> {
-                    var waypoint = files.addWaypointFromRemoteServer(dimension, listName, delta.listDisplayName(), delta.waypoint(), delta.syncId());
+                    var waypoint = files.addWaypointFromRemoteServer(dimension, listName, delta.listDisplayName(), delta.waypoint(), delta.revision());
                     var appliedList = files.getWaypointFileManager(dimension).getWaypointListByName(listName);
                     notification = WaypointUpdateFeedback.Update.fromDelta(delta, appliedList, waypoint);
                 }
@@ -255,7 +254,7 @@ public final class ClientWaypointCollections {
                 }
                 case ADD_LIST -> {
                     if (list != null) return ApplyResult.REJECTED;
-                    var created = WaypointList.buildByServer(listName, delta.listDisplayName());
+                    var created = new WaypointList(listName, delta.listDisplayName(), delta.revision(), List.of());
                     files.putWaypointList(dimension, created);
                     notification = WaypointUpdateFeedback.Update.fromDelta(delta, created, null);
                 }
@@ -271,6 +270,9 @@ public final class ClientWaypointCollections {
             var current = before != null ? before : manager == null ? null : manager.getWaypointListByName(update.waypointList().name());
             boolean recovery = tracker.isOutOfSync(update.dimensionName(), update.previousListIdentifier())
                     || tracker.isOutOfSync(update.dimensionName(), update.waypointList().name());
+            if (current != null && !current.revision().sameGeneration(update.waypointList().revision())) {
+                return ApplyResult.REJECTED;
+            }
             if (!recovery && current != null && update.waypointList().getSyncNum() <= current.getSyncNum()) return ApplyResult.REJECTED;
             if (current != null && update.waypointList().getSyncNum() > current.getSyncNum()) {
                 notification = new WaypointUpdateFeedback.Update(update.scope(), update.dimensionName(),

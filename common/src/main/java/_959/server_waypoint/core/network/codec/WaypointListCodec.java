@@ -16,7 +16,7 @@ public final class WaypointListCodec {
         WaypointList snapshot = waypointList.deepCopy();
         UtfStringCodec.encode(buf, snapshot.name(), context);
         UtfStringCodec.encode(buf, snapshot.displayName(), context);
-        buf.writeInt(snapshot.getSyncNum());
+        WaypointListRevisionCodec.encode(buf, snapshot.revision());
         List<SimpleWaypoint> waypoints = snapshot.simpleWaypoints();
         ListCodec.encode(buf, waypoints, SimpleWaypointCodec::encode, context);
     }
@@ -24,8 +24,8 @@ public final class WaypointListCodec {
     public static WaypointList decode(ByteBuf byteBuf, DecodingContext context) {
         String name = UtfStringCodec.decode(byteBuf, context);
         String displayName = UtfStringCodec.decode(byteBuf, context);
-        int syncId = byteBuf.readInt();
+        var revision = WaypointListRevisionCodec.decode(byteBuf);
         List<SimpleWaypoint> waypoints = ListCodec.decode(byteBuf, SimpleWaypointCodec::decode, context);
-        return new WaypointList(name, displayName, syncId, waypoints);
+        return new WaypointList(name, displayName, revision, waypoints);
     }
 }

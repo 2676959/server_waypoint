@@ -96,18 +96,20 @@ class ClientWaypointCollectionsTest {
         long generation = collections.generation();
         collections.apply(new WaypointCollectionStateMessage(WaypointScope.PRIVATE, true), generation);
         for (WaypointScope scope : WaypointScope.values()) collections.apply(snapshot(scope, "Homes", 7), generation);
+        var revision = collections.files(ClientWaypointSource.PRIVATE).getWaypointFileManager("minecraft:overworld")
+                .getWaypointListByName("Homes").revision();
         assertTrue(collections.apply(new WaypointListUpdateMessage(WaypointScope.PRIVATE, "minecraft:overworld", "Homes",
-                WaypointList.build("Renamed", 8)), generation));
+                new WaypointList("Renamed", "Renamed", revision.withSyncNum(8), List.of())), generation));
         assertNotNull(collections.files(ClientWaypointSource.SHARED).getWaypointFileManager("minecraft:overworld").getWaypointListByName("Homes"));
         assertNull(collections.files(ClientWaypointSource.PRIVATE).getWaypointFileManager("minecraft:overworld").getWaypointListByName("Homes"));
         assertFalse(collections.apply(new WaypointModificationMessage(WaypointScope.PRIVATE, "minecraft:overworld", "Renamed", "Renamed",
-                null, null, WaypointModificationType.REMOVE_LIST, 10), generation));
+                null, null, WaypointModificationType.REMOVE_LIST, revision.withSyncNum(10)), generation));
         assertTrue(collections.tracker(ClientWaypointSource.PRIVATE).isOutOfSync("minecraft:overworld", "Renamed"));
         assertFalse(collections.tracker(ClientWaypointSource.SHARED).isOutOfSync("minecraft:overworld", "Homes"));
-        collections.apply(WaypointData.waypointList(WaypointScope.PRIVATE, "minecraft:overworld", WaypointList.build("Renamed", 10)), generation);
+        collections.apply(WaypointData.waypointList(WaypointScope.PRIVATE, "minecraft:overworld", new WaypointList("Renamed", "Renamed", revision.withSyncNum(10), List.of())), generation);
         assertFalse(collections.tracker(ClientWaypointSource.PRIVATE).isOutOfSync("minecraft:overworld", "Renamed"));
         assertTrue(collections.apply(new WaypointModificationMessage(WaypointScope.PRIVATE, "minecraft:overworld", "Renamed", "Renamed",
-                null, null, WaypointModificationType.REMOVE_LIST, 11), generation));
+                null, null, WaypointModificationType.REMOVE_LIST, revision.withSyncNum(11)), generation));
         assertNotNull(collections.files(ClientWaypointSource.SHARED).getWaypointFileManager("minecraft:overworld").getWaypointListByName("Homes"));
     }
 

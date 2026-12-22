@@ -276,9 +276,9 @@ class WaypointFilesManagerConcurrencyTest {
         WaypointFilesManagerCore filesManager = new WaypointFilesManagerCore(this.tempDir);
         filesManager.addWaypoint(DIMENSION, LIST, waypoint("target", 0), ignored -> {
         });
-        int revision = filesManager.getWaypointFileManager(DIMENSION)
+        var revision = filesManager.getWaypointFileManager(DIMENSION)
                 .getWaypointListByName(LIST)
-                .getSyncNum();
+                .revision();
 
         var results = runConcurrently(16, index -> filesManager.updateWaypoint(
                 EditTarget.waypoint(DIMENSION, LIST, "target"),
@@ -294,7 +294,7 @@ class WaypointFilesManagerConcurrencyTest {
         assertEquals(1, count(results, result -> result.status() == EditResultStatus.SUCCESS));
         assertEquals(15, count(results, result -> result.status() == EditResultStatus.STALE_REVISION));
         assertEquals(
-                revision + 1,
+                revision.syncNum() + 1,
                 filesManager.getWaypointFileManager(DIMENSION)
                         .getWaypointListByName(LIST)
                         .getSyncNum()

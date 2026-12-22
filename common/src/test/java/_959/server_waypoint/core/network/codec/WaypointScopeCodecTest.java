@@ -1,6 +1,5 @@
 package _959.server_waypoint.core.network.codec;
 
-import _959.server_waypoint.ProtocolVersion;
 import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.core.edit.EditResultStatus;
 import _959.server_waypoint.core.edit.WaypointPatch;
@@ -18,8 +17,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class WaypointScopeCodecTest {
     @Test
     void everyWaypointMessageRetainsItsScope() {
-        assertEquals(3, ProtocolVersion.PROTOCOL_VERSION);
-        assertEquals("3", ProtocolVersion.PROTOCOL_VERSION_STRING);
         for (WaypointScope scope : WaypointScope.values()) {
             var list = WaypointList.build("Homes", 7);
             List<ChunkedMessage> messages = List.of(
@@ -27,8 +24,8 @@ class WaypointScopeCodecTest {
                     WaypointData.updates(scope, List.of(new DimensionWaypointData("gone", List.of()))),
                     new WaypointListUpdateMessage(scope, "overworld", "Old", list),
                     new WaypointModificationMessage(scope, "overworld", "Homes", "Homes", "Base", null,
-                            WaypointModificationType.REMOVE, 8),
-                    new WaypointEditRequestMessage(scope, 1, "overworld", "Homes", "Base", 7, WaypointPatch.empty()),
+                            WaypointModificationType.REMOVE, list.revision().withSyncNum(8)),
+                    new WaypointEditRequestMessage(scope, 1, "overworld", "Homes", "Base", list.revision(), WaypointPatch.empty()),
                     new WaypointEditResultMessage(scope, 1, EditResultStatus.PERMISSION_DENIED,
                             "overworld", "Homes", "Base", null, 7),
                     new ClientUpdateRequestMessage(scope, List.of()),

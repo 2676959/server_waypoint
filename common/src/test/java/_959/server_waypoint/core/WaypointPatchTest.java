@@ -33,7 +33,7 @@ class WaypointPatchTest {
     void iconOnlyPatchUpdatesRevisionAndCanBeCleared() {
         WaypointFilesManagerCore manager = populatedManager();
         WaypointList list = list(manager, "source");
-        int revision = list.getSyncNum();
+        var revision = list.revision();
         NamespacedId icon = NamespacedId.parse("minecraft:diamond");
         WaypointPatch set = new WaypointPatch(
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
@@ -44,12 +44,12 @@ class WaypointPatchTest {
         var changed = manager.updateWaypoint(EditTarget.waypoint(DIMENSION, "source", "original"),
                 revision, set, ignored -> {});
         assertEquals(EditResultStatus.SUCCESS, changed.status());
-        assertEquals(revision + 1, changed.syncNum());
+        assertEquals(revision.syncNum() + 1, changed.syncNum());
         assertEquals(icon, changed.afterSnapshot().icon());
         assertEquals("original", changed.afterSnapshot().name());
 
         var cleared = manager.updateWaypoint(EditTarget.waypoint(DIMENSION, "source", "original"),
-                changed.syncNum(), new WaypointPatch(
+                changed.listSnapshot().revision(), new WaypointPatch(
                         PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                         PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                         PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
@@ -68,12 +68,13 @@ class WaypointPatchTest {
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                 PatchField.set(icon));
         var changed = manager.updateWaypoint(EditTarget.waypoint(DIMENSION, "source", "original"),
-                list(manager, "source").getSyncNum(), patch, ignored -> {});
+                list(manager, "source").revision(), patch, ignored -> {});
         assertEquals(EditResultStatus.SUCCESS, changed.status());
 
         WaypointFileManager file = manager.getWaypointFileManager(DIMENSION);
         file.saveDimension();
         file.readDimension();
+        assertEquals(changed.listSnapshot().revision(), file.getWaypointListByName("source").revision());
         assertEquals(icon, file.getWaypointListByName("source").getWaypointByName("original").icon());
     }
 
@@ -100,7 +101,7 @@ class WaypointPatchTest {
     void waypointPatchSetsAndClearsEveryOptionalFieldAtomically() {
         WaypointFilesManagerCore manager = populatedManager();
         WaypointList list = list(manager, "source");
-        int revision = list.getSyncNum();
+        var revision = list.revision();
         WaypointPatch setPatch = new WaypointPatch(
                 PatchField.set("renamed"),
                 PatchField.set("{\"text\":\"Shown\",\"color\":\"gold\"}"),
@@ -138,7 +139,7 @@ class WaypointPatchTest {
                 PatchField.unchanged(), PatchField.clear(), PatchField.clear(), PatchField.unchanged());
         var clearResult = manager.updateWaypoint(
                 EditTarget.waypoint(DIMENSION, "source", "renamed"),
-                setResult.syncNum(),
+                setResult.listSnapshot().revision(),
                 clearPatch,
                 ignored -> {
                 }
@@ -157,11 +158,11 @@ class WaypointPatchTest {
         manager.addWaypoint(DIMENSION, "source", "source", waypoint("occupied"), ignored -> {
         });
         WaypointList list = list(manager, "source");
-        int revision = list.getSyncNum();
+        var revision = list.revision();
 
         var stale = manager.updateWaypoint(
                 EditTarget.waypoint(DIMENSION, "source", "original"),
-                revision - 1,
+                revision.withSyncNum(revision.syncNum() - 1),
                 patchIdentifier("should-not-appear"),
                 ignored -> {
                 }
@@ -176,7 +177,7 @@ class WaypointPatchTest {
 
         assertEquals(EditResultStatus.STALE_REVISION, stale.status());
         assertEquals(EditResultStatus.IDENTIFIER_COLLISION, collision.status());
-        assertEquals(revision, list.getSyncNum());
+        assertEquals(revision, list.revision());
         assertEquals("Original display", list.getWaypointByName("original").displayName());
         assertNull(list.getWaypointByName("should-not-appear"));
     }
@@ -185,7 +186,7 @@ class WaypointPatchTest {
     void duplicateKeywordPatchIsRejectedWithoutMutation() {
         WaypointFilesManagerCore manager = populatedManager();
         WaypointList list = list(manager, "source");
-        int revision = list.getSyncNum();
+        var revision = list.revision();
         WaypointPatch patch = new WaypointPatch(
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
                 PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
@@ -201,7 +202,7 @@ class WaypointPatchTest {
         );
 
         assertEquals(EditResultStatus.DUPLICATE_KEYWORD, result.status());
-        assertEquals(revision, list.getSyncNum());
+        assertEquals(revision, list.revision());
         assertEquals(List.of("old"), list.getWaypointByName("original").keywords());
     }
 
@@ -211,7 +212,7 @@ class WaypointPatchTest {
         manager.addWaypointList(DIMENSION, "occupied", "occupied", ignored -> {
         });
         WaypointList original = list(manager, "source");
-        int revision = original.getSyncNum();
+        var revision = original.revision();
 
         var collision = manager.updateWaypointList(
                 EditTarget.list(DIMENSION, "source"),
@@ -235,7 +236,7 @@ class WaypointPatchTest {
         WaypointList rekeyed = list(manager, "renamed-list");
         assertFalse(rekeyed.hasDisplayNameOverride());
         assertEquals("renamed-list", rekeyed.displayName());
-        assertEquals(revision + 1, rekeyed.getSyncNum());
+        assertEquals(revision.withSyncNum(revision.syncNum() + 1), rekeyed.revision());
     }
 
     @Test
@@ -261,7 +262,7 @@ class WaypointPatchTest {
     @Test
     void failedEncodingPreflightRollsBackTheMutation() {
         WaypointFilesManagerCore manager = populatedManager();
-        int revision = list(manager, "source").getSyncNum();
+        var revision = list(manager, "source").revision();
 
         assertThrows(MessageEncodingException.class, () -> manager.updateWaypoint(
                 EditTarget.waypoint(DIMENSION, "source", "original"),
@@ -275,7 +276,7 @@ class WaypointPatchTest {
         ));
 
         WaypointList restored = list(manager, "source");
-        assertEquals(revision, restored.getSyncNum());
+        assertEquals(revision, restored.revision());
         assertEquals("Original display", restored.getWaypointByName("original").displayName());
         assertNull(restored.getWaypointByName("must-not-commit"));
     }
