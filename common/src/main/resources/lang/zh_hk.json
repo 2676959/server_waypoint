@@ -102,6 +102,12 @@
   "wp.distance.kilometres": "{0} 公里",
   "wp.where.in": "位於{0}",
 
+    "wp.dialog.open": "管理器",
+    "wp.dialog.title": "路標管理器",
+    "wp.dialog.shared": "共享",
+    "wp.dialog.close": "關閉",
+    "wp.dialog.remote_stale": "遠端路標更新前無法傳送。",
+    "wp.dialog.private_command": "使用 /wp private 並輸入已知的路標或清單名稱。",
   "wp.menu.title": "Server Waypoint",
   "wp.menu.open_gui": "開啟介面",
   "wp.menu.open_gui.tooltip": "開啟路徑點管理器",

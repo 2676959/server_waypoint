@@ -9,6 +9,10 @@ import _959.server_waypoint.common.network.ModChatMessageHandler;
 import _959.server_waypoint.common.server.navigation.ModNavigationRuntime;
 import _959.server_waypoint.core.WaypointFileManager;
 import _959.server_waypoint.core.WaypointServerCore;
+//? if >=1.21.6 {
+import _959.server_waypoint.dialog.WaypointDialogs;
+import net.minecraft.server.level.ServerPlayer;
+//?}
 import _959.server_waypoint.common.util.ResourceLocationHelper;
 import _959.server_waypoint.util.NamespacedId;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -59,13 +63,20 @@ public class WaypointServerMod extends WaypointServerCore {
     public final ModChatMessageHandler<String> chatMessageHandler;
     private final ModNavigationRuntime navigation = new ModNavigationRuntime();
     //? if >=1.21.6 {
-    public final ModDialogs dialogs = new ModDialogs();
+    private WaypointDialogs<ServerPlayer> dialogs;
+
+    public WaypointDialogs<ServerPlayer> dialogs() {
+        return dialogs;
+    }
     //?}
     private volatile boolean loaded = false;
     private final Path crossServerDirectory;
     private _959.server_waypoint.common.server.handoff.ModCrossServerRuntime crossServer;
-    public void configureCrossServer(_959.server_waypoint.common.server.command.WaypointCommand command,
+    public void configureCommands(_959.server_waypoint.common.server.command.WaypointCommand command,
             _959.server_waypoint.command.permission.PermissionManager<net.minecraft.commands.CommandSourceStack, String, net.minecraft.server.level.ServerPlayer> permissions) {
+        //? if >=1.21.6 {
+        dialogs = command.enableDialogs(ServerPlayer::createCommandSourceStack, ModDialogs::show);
+        //?}
         crossServer = new _959.server_waypoint.common.server.handoff.ModCrossServerRuntime(crossServerDirectory, this, command, permissions);
     }
     public void crossServerArrival(net.minecraft.server.level.ServerPlayer player) { if (crossServer != null) crossServer.arrived(player); }

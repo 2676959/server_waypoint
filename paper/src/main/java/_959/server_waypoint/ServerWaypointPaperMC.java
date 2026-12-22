@@ -135,8 +135,7 @@ public class ServerWaypointPaperMC extends JavaPlugin implements PluginMessageLi
                 uploadCoordinator
         );
         //? if >=1.21.7 {
-        var dialogs = new PaperDialogs(this, sender::sendPlayerMessage);
-        waypointCommand.enableDialogs(dialogs.sessions);
+        var dialogs = new PaperDialogs(this, waypointCommand);
         server.getPluginManager().registerEvents(dialogs, this);
         //?}
         ChatMessageListenerPaperMC chatListener = new ChatMessageListenerPaperMC(

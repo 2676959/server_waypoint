@@ -67,7 +67,7 @@ public class ServerWaypointFabricServer implements ModInitializer, IPlatformConf
                 uploadCoordinator
         );
         WaypointCommand waypointCommand = new WaypointCommand(waypointServer, messageSender, permissionManager, uploadCoordinator);
-        waypointServer.configureCrossServer(waypointCommand, permissionManager);
+        waypointServer.configureCommands(waypointCommand, permissionManager);
 
         FabricLoader fabricLoader = FabricLoader.getInstance();
         if (fabricLoader.isModLoaded("fabric-permissions-api-v0")) {
@@ -113,7 +113,7 @@ public class ServerWaypointFabricServer implements ModInitializer, IPlatformConf
                 (listener, server) -> {
                     c2sPacketHandler.onDisconnect(listener.player);
                     //? if >=1.21.6 {
-                    waypointServer.dialogs.sessions.disconnect(listener.player);
+                    waypointServer.dialogs().disconnect(listener.player);
                     //?}
                     waypointServer.navigation().onPlayerQuit(listener.player);
                 }

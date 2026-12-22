@@ -103,6 +103,12 @@
   "wp.distance.kilometres": "{0} km",
   "wp.where.in": "In {0}",
 
+    "wp.dialog.open": "Manager",
+    "wp.dialog.title": "Waypoint Manager",
+    "wp.dialog.shared": "Shared",
+    "wp.dialog.close": "Close",
+    "wp.dialog.remote_stale": "Teleport is unavailable until the remote waypoints refresh.",
+    "wp.dialog.private_command": "Use /wp private with a known waypoint or list.",
   "wp.menu.title": "Server Waypoint",
   "wp.menu.open_gui": "Open GUI",
   "wp.menu.open_gui.tooltip": "Open the waypoint manager",

@@ -22,7 +22,7 @@ public abstract class DialogActionMixin {
                 && packet.id().getNamespace().equals(ModInfo.MOD_ID)
                 && packet.id().getPath().startsWith(WaypointDialogs.PREFIX)
                 && packet.payload().orElse(null) instanceof CompoundTag values) {
-            WaypointServerMod.getInstance().dialogs.sessions.respond(game.player, packet.id().getPath(),
+            WaypointServerMod.getInstance().dialogs().respond(game.player, packet.id().getPath(),
                     values.getString(WaypointDialogs.SEARCH).orElse(null));
         }
     }

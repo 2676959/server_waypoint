@@ -62,7 +62,7 @@ class ScreenAuditTest {
      * such as results, errors, broadcasts and prompts, reads like a chat line.
      */
     private static final Set<String> SCREENS = Set.of(
-            "menu", "help", "tree", "lists", "flat", "search", "list", "empty list", "dimensions", "all", "all search",
+            "menu", "dialog menu", "help", "tree", "lists", "flat", "search", "list", "empty list", "dimensions", "all", "all search",
             "details", "list details", "colour picker", "facing picker", "add picker", "navigation", "not navigating",
             "text display", "upload", "remote picker", "remote all", "remote server", "remote search",
             "remote dimension", "remote list", "remote details", "unreachable");
@@ -101,6 +101,7 @@ class ScreenAuditTest {
         ListScreen.Totals totals = new ListScreen.Totals(3, 14);
         Map<String, Component> screens = new LinkedHashMap<>();
         screens.put("menu", MenuScreen.menu(viewer, dims, target, true));
+        screens.put("dialog menu", MenuScreen.menu(viewer, dims, target, true, target.reference(dims), true));
         screens.put("help", HelpScreen.index(viewer));
         for (HelpTopics.Topic topic : HelpTopics.Topic.values()) {
             screens.put("help " + topic.id(), HelpScreen.topic(viewer, topic, true, UploadTarget.supportedTargets()));

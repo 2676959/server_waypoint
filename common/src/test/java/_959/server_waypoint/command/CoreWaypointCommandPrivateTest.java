@@ -7,7 +7,22 @@ import _959.server_waypoint.command.permission.PermissionManager;
 import _959.server_waypoint.command.permission.PermissionKeys;
 import _959.server_waypoint.command.permission.PermissionStringKeys;
 import _959.server_waypoint.config.Config;
+import _959.server_waypoint.crossserver.CatalogExportPolicy;
+import _959.server_waypoint.crossserver.RemoteCatalogSnapshot;
+import _959.server_waypoint.crossserver.RemoteRevision;
+import _959.server_waypoint.crossserver.RemoteServerId;
+import _959.server_waypoint.crossserver.catalog.CatalogCacheLimits;
+import _959.server_waypoint.crossserver.catalog.CatalogIndex;
+import _959.server_waypoint.crossserver.catalog.RemoteCatalogStore;
+import _959.server_waypoint.crossserver.protocol.ApplicationCodec;
+import _959.server_waypoint.crossserver.protocol.ApplicationEnvelope;
+import _959.server_waypoint.crossserver.protocol.ApplicationMessage;
+import _959.server_waypoint.crossserver.protocol.ProtocolLimits;
+import _959.server_waypoint.crossserver.transport.TcpChannel;
+import _959.server_waypoint.crossserver.transport.TransportMode;
 import _959.server_waypoint.dialog.WaypointDialogs;
+import _959.server_waypoint.dialog.WaypointDialogs.Action;
+import _959.server_waypoint.text.chat.ChatAssert;
 import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.core.collection.WaypointCollectionKey;
 import _959.server_waypoint.core.logging.PlayerActionLog;
@@ -131,28 +146,177 @@ class CoreWaypointCommandPrivateTest {
             }
         };
         dispatcher = new CommandDispatcher<>();
-        dialogs = new WaypointDialogs<>(player -> (UUID) player, screens::put, sender::sendPlayerMessage);
-        command.enableDialogs(dialogs);
+        dialogs = command.enableDialogs(player -> source, screens::put);
         command.register(dispatcher);
     }
 
-    @Test void dialogReturnsLiteralInputOnlyOnceToItsPlayerAndCancelInvalidatesIt() throws Exception {
+    private List<Action> choices() {
+        return screens.get(executor).buttons().stream().map(WaypointDialogs.Button::action).toList();
+    }
+
+    private String id(Action action) {
+        return screens.get(executor).buttons().stream().filter(button -> button.action() == action)
+                .findFirst().orElseThrow().id();
+    }
+
+    private void click(Action action) {
+        dialogs.respond(executor, id(action), null);
+    }
+
+    private void grantOnly(String grant) {
+        for (String action : List.of("list", "add", "edit", "remove", "navigate", "tp")) {
+            grants.put("server_waypoint.command.private." + action, action.equals(grant));
+        }
+    }
+
+    @Test void dialogAndMenuAgreeOnPrivateAccessAndDoNotShareScreens() throws Exception {
+        grantOnly("add");
+        run("");
+        assertTrue(clicks(messages.get(0)).containsAll(List.of("/wp ui", "/wp private")));
         run("ui");
-        var screen = screens.get(alice);
-        String submit = screen.buttons().get(0).id();
+        assertEquals(List.of(Action.SHARED, Action.PRIVATE), choices());
+        String select = id(Action.PRIVATE);
+        executor = bob;
+        grantOnly("");
+        run("ui");
+        assertEquals(List.of(Action.SHARED), choices());
+        var original = screens.get(bob);
+        dialogs.respond(bob, select, null);
+        assertSame(original, screens.get(bob));
+        executor = alice;
+        grantOnly("add");
+        click(Action.PRIVATE);
+        assertEquals(List.of(Action.ADD, Action.NEW_LIST, Action.BACK), choices());
+        click(Action.NEW_LIST);
+        assertTrue(clicks(messages.get(1)).contains("/wp private add overworld "));
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.ADD);
+        assertTrue(clicks(messages.get(2)).contains("/wp private add overworld "));
+        assertEquals(0, teleports);
+        assertTrue(privateUpdates.isEmpty());
+    }
+
+    @Test void revocationRebuildsOnlyPermittedChoicesAndOldScreensCannotBeReused() throws Exception {
+        grantOnly("list");
+        run("ui");
+        String old = id(Action.PRIVATE);
+        click(Action.PRIVATE);
+        assertEquals(List.of(Action.BROWSE, Action.SEARCH, Action.BACK), choices());
+        String search = id(Action.SEARCH);
+        grantOnly("edit");
+        dialogs.respond(alice, search, "Secret");
+        assertEquals(List.of(Action.BACK), choices());
+        assertFalse(screens.get(alice).searchable());
+        grantOnly("list");
+        var current = screens.get(alice);
+        dialogs.respond(alice, old, null);
+        dialogs.respond(alice, search, "Secret");
+        assertSame(current, screens.get(alice));
+        click(Action.BACK);
+        grantOnly("");
+        click(Action.PRIVATE);
+        assertEquals(List.of(Action.SHARED), choices());
+        assertTrue(messages.isEmpty());
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test void dialogSearchIsLiteralSingleUseAndBoundToTheCurrentVisit() throws Exception {
+        run("ui");
+        click(Action.SHARED);
+        String submit = id(Action.SEARCH);
         dialogs.respond(bob, submit, "wrong player");
         dialogs.respond(alice, submit, "x".repeat(129));
+        dialogs.respond(alice, submit, null);
         assertTrue(messages.isEmpty());
         dialogs.respond(alice, submit, "/wp add");
         dialogs.respond(alice, submit, "duplicate");
-        assertEquals(List.of(Component.translatable("wp.search.results", Component.text("/wp add"))), messages);
+        assertEquals(1, messages.size());
+        assertTrue(ChatAssert.lines(messages.get(0)).toString().contains("/wp add"));
         run("ui");
-        screen = screens.get(alice);
-        dialogs.respond(alice, screen.exit().id(), "");
-        dialogs.respond(alice, screen.buttons().get(0).id(), "cancelled");
+        click(Action.SHARED);
+        submit = id(Action.SEARCH);
+        dialogs.respond(alice, screens.get(alice).exit().id(), "");
+        dialogs.respond(alice, submit, "cancelled");
+        run("ui");
+        click(Action.SHARED);
+        submit = id(Action.SEARCH);
+        dialogs.disconnect(alice);
+        dialogs.respond(alice, submit, "after reconnect");
+        run("ui");
+        dialogs.respond(alice, submit, "previous visit");
         assertEquals(1, messages.size());
         assertEquals(0, teleports);
         assertTrue(privateUpdates.isEmpty());
+    }
+
+    @Test void revokingAddWhileOpenDoesNotProduceCreationControls() throws Exception {
+        grantOnly("add");
+        run("ui");
+        click(Action.PRIVATE);
+        grantOnly("list");
+        click(Action.ADD);
+        assertEquals(List.of(Action.BROWSE, Action.SEARCH, Action.BACK), choices());
+        assertTrue(messages.isEmpty());
+        assertTrue(privateUpdates.isEmpty());
+    }
+
+    @Test void privateSearchUsesOnlyTheRespondingPlayersCollection() throws Exception {
+        add();
+        messages.clear();
+        run("ui");
+        click(Action.PRIVATE);
+        dialogs.respond(alice, id(Action.SEARCH), "Base");
+        assertTrue(clicks(messages.get(0)).stream().anyMatch(link -> link.startsWith("/wp private details")));
+        executor = bob;
+        run("ui");
+        click(Action.PRIVATE);
+        dialogs.respond(bob, id(Action.SEARCH), "Base");
+        assertTrue(ChatAssert.render(messages.get(1)).contains("Nothing matches"));
+        assertNull(waypoint(bob, "Base"));
+    }
+
+    @Test void remoteRequiresCatalogAndListGrantAndExplainsStalenessOnlyToTravelers() throws Exception {
+        grants.put("server_waypoint.command.remote.tp", true);
+        run("ui");
+        assertFalse(choices().contains(Action.REMOTE));
+        var index = new CatalogIndex(CatalogCacheLimits.DEFAULT);
+        var remote = new RemoteServerId("survival");
+        var revision = new RemoteRevision(1);
+        var snapshot = new RemoteCatalogSnapshot(remote, revision, Map.of(), java.time.Instant.EPOCH);
+        byte[] bytes = new ApplicationCodec(ProtocolLimits.DEFAULT).encodeCatalog(snapshot);
+        var request = UUID.randomUUID();
+        index.connected(remote, this, TransportMode.NOISE_KK, ProtocolLimits.DEFAULT);
+        index.receive(remote, this, new TcpChannel.Received(new ApplicationEnvelope(0, request,
+                new ApplicationMessage.CatalogMetadata(remote, "Survival", revision, CatalogExportPolicy.PUBLIC,
+                        "minecraft:compass")), null));
+        index.receive(remote, this, new TcpChannel.Received(new ApplicationEnvelope(0, request,
+                new ApplicationMessage.CatalogSnapshot(remote, revision, UUID.randomUUID(), 0, bytes.length,
+                        new ApplicationMessage.Bytes(bytes))), snapshot));
+        server.setRemoteCatalogStore(new RemoteCatalogStore(index));
+        run("ui");
+        click(Action.REMOTE);
+        assertEquals(List.of(Action.SERVERS, Action.BACK), choices());
+        assertTrue(screens.get(alice).body().isEmpty());
+        click(Action.SERVERS);
+        assertTrue(ChatAssert.render(messages.get(0)).contains("Survival"));
+        index.disconnected(remote, this);
+        run("ui");
+        click(Action.REMOTE);
+        assertEquals(List.of(Component.translatable("wp.dialog.remote_stale")), screens.get(alice).body());
+        grants.put("server_waypoint.command.remote.tp", false);
+        click(Action.BACK);
+        click(Action.REMOTE);
+        assertTrue(screens.get(alice).body().isEmpty());
+        grants.put("server_waypoint.command.remote.list", false);
+        click(Action.SERVERS);
+        assertFalse(choices().contains(Action.REMOTE));
+        assertEquals(1, messages.size());
+        grants.put("server_waypoint.command.remote.list", true);
+        run("ui");
+        server.setRemoteCatalogStore(RemoteCatalogStore.empty());
+        click(Action.REMOTE);
+        assertFalse(choices().contains(Action.REMOTE));
     }
 
     @AfterEach void tearDown() { WaypointServerCore.CONFIG = previous; }

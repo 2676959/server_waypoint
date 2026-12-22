@@ -1,5 +1,6 @@
 package _959.server_waypoint.text.feedback;
 
+import _959.server_waypoint.core.collection.WaypointScope;
 import _959.server_waypoint.text.chat.Chat;
 import _959.server_waypoint.text.chat.ChatLines;
 import _959.server_waypoint.text.chat.Click;
@@ -29,12 +30,12 @@ public final class MenuScreen {
 
     public static Component menu(Viewer viewer, DimensionStyle dims, @Nullable PlacedWaypoint navigation,
                                  boolean remoteAvailable) {
-        return menu(viewer, dims, navigation, remoteAvailable, navigation == null ? null : navigation.reference(dims));
+        return menu(viewer, dims, navigation, remoteAvailable, navigation == null ? null : navigation.reference(dims), false);
     }
 
     /** The caller resolves a navigation reference using its target collection's permissions. */
     public static Component menu(Viewer viewer, DimensionStyle dims, @Nullable PlacedWaypoint navigation,
-                                 boolean remoteAvailable, @Nullable Component navigationReference) {
+                                 boolean remoteAvailable, @Nullable Component navigationReference, boolean dialogs) {
         String here = Objects.requireNonNullElse(viewer.dimension(), "minecraft:overworld");
         ChatLines lines = new ChatLines();
         List<Component> extras = new ArrayList<>();
@@ -52,10 +53,15 @@ public final class MenuScreen {
             extras.add(Chat.link(viewer, translatable("wp.menu.reload"), GRAY, Click.suggest("/wp reload"),
                     Tooltip.of("wp.menu.reload.tooltip").hint("wp.hint.confirm")));
         }
-        lines.line(translatable(viewer.scope() == _959.server_waypoint.core.collection.WaypointScope.PRIVATE
+        lines.line(translatable(viewer.scope() == WaypointScope.PRIVATE
                 ? "wp.menu.private.title" : "wp.menu.title", GOLD), text("   "), Chat.join(extras));
 
-        if (viewer.scope() == _959.server_waypoint.core.collection.WaypointScope.SHARED
+        if (dialogs && !viewer.plainText() && viewer.scope() == WaypointScope.SHARED) {
+            lines.add(Chat.link(viewer, translatable("wp.dialog.open"), AQUA, Click.run("/wp ui"),
+                    Tooltip.of("wp.dialog.title")));
+        }
+
+        if (viewer.scope() == WaypointScope.SHARED
                 || viewer.can(Viewer.Permission.LIST)) group(lines, "wp.menu.browse", Chat.join(
                 Chat.link(viewer, translatable("wp.menu.this_dimension"), AQUA, Click.run("/wp list"),
                         Tooltip.of(translatable("wp.menu.this_dimension.tooltip", dims.name(here)))),

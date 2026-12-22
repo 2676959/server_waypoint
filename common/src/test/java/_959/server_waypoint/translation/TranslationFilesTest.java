@@ -1,8 +1,10 @@
 package _959.server_waypoint.translation;
 
+import _959.server_waypoint.text.chat.ChatAssert;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -13,12 +15,14 @@ import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -56,6 +60,19 @@ public class TranslationFilesTest {
             }
         }
         assertTrue(problems.isEmpty(), "Keys missing from en_us:\n" + String.join("\n", problems));
+    }
+
+    @Test
+    void dialogLabelsRenderInEachLocale() {
+        for (String language : LOCALES) {
+            Locale locale = Locale.forLanguageTag(language.replace('_', '-'));
+            var translations = load(language);
+            for (String name : List.of("open", "title", "shared", "close", "remote_stale", "private_command")) {
+                String key = "wp.dialog." + name;
+                String rendered = ChatAssert.render(Component.translatable(key), locale);
+                assertEquals(translations.get(key), rendered, language + " " + key);
+            }
+        }
     }
 
     @Test

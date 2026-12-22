@@ -102,6 +102,12 @@
   "wp.distance.kilometres": "{0} ק״מ",
   "wp.where.in": "ב-{0}",
 
+    "wp.dialog.open": "ניהול",
+    "wp.dialog.title": "ניהול נקודות ציון",
+    "wp.dialog.shared": "משותפות",
+    "wp.dialog.close": "סגירה",
+    "wp.dialog.remote_stale": "השיגור אינו זמין עד לרענון נקודות הציון המרוחקות.",
+    "wp.dialog.private_command": "יש להשתמש בפקודה /wp private עם שם ידוע של נקודת ציון או רשימה.",
   "wp.menu.title": "Server Waypoint",
   "wp.menu.open_gui": "פתיחת הממשק",
   "wp.menu.open_gui.tooltip": "פתיחת מנהל נקודות הציון",

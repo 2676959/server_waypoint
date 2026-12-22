@@ -92,7 +92,7 @@ public class ServerWaypointNeoForge implements IPlatformConfigPath {
                 uploadCoordinator
         );
         this.waypointCommand = new WaypointCommand(this.waypointServer, messageSender, permissionManager, uploadCoordinator);
-        this.waypointServer.configureCrossServer(this.waypointCommand, permissionManager);
+        this.waypointServer.configureCommands(this.waypointCommand, permissionManager);
 
         this.configureLoadedMods();
 //? if = 1.20.2 {
@@ -159,7 +159,7 @@ public class ServerWaypointNeoForge implements IPlatformConfigPath {
         if (event.getEntity() instanceof ServerPlayer player) {
             this.c2sPacketHandler.onDisconnect(player);
             //? if >=1.21.6 {
-            waypointServer.dialogs.sessions.disconnect(player);
+            waypointServer.dialogs().disconnect(player);
             //?}
             this.waypointServer.navigation().onPlayerQuit(player);
         }

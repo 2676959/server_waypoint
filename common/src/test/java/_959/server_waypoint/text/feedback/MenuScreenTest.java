@@ -52,6 +52,16 @@ class MenuScreenTest {
     }
 
     @Test
+    void nativeManagerHasItsOwnEntryAlongsideTheClientShortcut() {
+        var player = Fixtures.player();
+        Component menu = MenuScreen.menu(player, Fixtures.dims(player), mainHome(), true,
+                mainHome().reference(Fixtures.dims(player)), true);
+        assertEquals("/wp ui", clickOf(menu, "Manager"));
+        assertEquals("/wp_gui", clickOf(menu, "Open GUI"));
+        ChatAssert.assertFitsChat(menu);
+    }
+
+    @Test
     void colorsFollowTheVisualLanguage() {
         Component menu = MenuScreen.menu(Fixtures.player(), Fixtures.dims(Fixtures.player()), mainHome(), true);
 

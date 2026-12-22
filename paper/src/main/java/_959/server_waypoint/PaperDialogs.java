@@ -2,41 +2,45 @@
 package _959.server_waypoint;
 
 import _959.server_waypoint.dialog.WaypointDialogs;
+import _959.server_waypoint.server.command.WaypointCommand;
 import io.papermc.paper.connection.PlayerGameConnection;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.event.player.PlayerCustomClickEvent;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.translation.GlobalTranslator;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.List;
-import java.util.function.BiConsumer;
 
 final class PaperDialogs implements Listener {
     private static final String NAMESPACE = "server_waypoint";
     private final PaperScheduler scheduler;
-    final WaypointDialogs<Player> sessions;
+    private final WaypointDialogs<Player> sessions;
 
-    PaperDialogs(ServerWaypointPaperMC plugin, BiConsumer<Player, Component> feedback) {
+    PaperDialogs(ServerWaypointPaperMC plugin, WaypointCommand command) {
         scheduler = new PaperScheduler(plugin);
-        sessions = new WaypointDialogs<>(Player::getUniqueId, PaperDialogs::show,
-                (player, message) -> feedback.accept(player, render(player, message)));
+        sessions = command.enableDialogs(player -> ((CraftPlayer) player).getHandle().createCommandSourceStack(),
+                PaperDialogs::show);
     }
 
     private static void show(Player player, WaypointDialogs.Screen screen) {
-        var search = DialogInput.text(WaypointDialogs.SEARCH, render(player, Component.translatable("wp.search")))
-                .maxLength(WaypointDialogs.SEARCH_LIMIT).build();
+        List<DialogInput> inputs = screen.searchable() ? List.of(DialogInput.text(WaypointDialogs.SEARCH,
+                render(player, Component.translatable("wp.search"))).maxLength(WaypointDialogs.SEARCH_LIMIT).build())
+                : List.of();
+        var body = screen.body().stream().map(line -> DialogBody.plainMessage(render(player, line), 240)).toList();
         var base = DialogBase.builder(render(player, screen.title())).pause(false).canCloseWithEscape(true)
-                .inputs(List.of(search)).build();
+                .body(body).inputs(inputs).build();
         var type = DialogType.multiAction(screen.buttons().stream().map(b -> button(player, b)).toList(),
                 button(player, screen.exit()), 1);
         player.showDialog(Dialog.create(factory -> factory.empty().base(base).type(type)));

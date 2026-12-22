@@ -3,6 +3,7 @@ package _959.server_waypoint.dialog;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,32 +19,118 @@ public final class WaypointDialogs<P> {
     public static final String SEARCH = "search";
     public static final int SEARCH_LIMIT = 128;
 
-    public record Button(String id, Component label) {
-        private Button(String key) {
-            this(PREFIX + UUID.randomUUID(), translatable(key));
+    public enum Page {
+        PICKER("wp.dialog.title"), SHARED("wp.dialog.shared"), PRIVATE("wp.menu.private"), REMOTE("wp.menu.remote");
+
+        private final String title;
+
+        Page(String title) {
+            this.title = title;
         }
     }
 
-    public record Screen(Component title, List<Button> buttons, Button exit) {}
+    public enum Action {
+        SHARED(Page.SHARED.title), PRIVATE(Page.PRIVATE.title), REMOTE(Page.REMOTE.title),
+        BROWSE("wp.menu.browse"), SEARCH("wp.search"), ADD("wp.add.waypoint"), NEW_LIST("wp.new_list"),
+        SERVERS("wp.remote.choose"), BACK("wp.action.back"), CLOSE("wp.dialog.close");
+
+        private final String label;
+
+        Action(String label) {
+            this.label = label;
+        }
+    }
+
+    public record Access(boolean sharedAdd, boolean anyPrivate, boolean privateList, boolean privateAdd,
+                         boolean remote, boolean remoteTravelBlocked) {
+        private boolean allows(Page page) {
+            return switch (page) {
+                case PICKER, SHARED -> true;
+                case PRIVATE -> anyPrivate;
+                case REMOTE -> remote;
+            };
+        }
+
+        private List<Action> choices(Page page) {
+            List<Action> actions = new ArrayList<>();
+            if (page == Page.PICKER) {
+                actions.add(Action.SHARED);
+                if (anyPrivate) actions.add(Action.PRIVATE);
+                if (remote) actions.add(Action.REMOTE);
+                return actions;
+            }
+            if (page == Page.REMOTE) {
+                actions.add(Action.SERVERS);
+            } else {
+                if (page == Page.SHARED || privateList) {
+                    actions.add(Action.BROWSE);
+                    actions.add(Action.SEARCH);
+                }
+                if (page == Page.SHARED ? sharedAdd : privateAdd) {
+                    actions.add(Action.ADD);
+                    actions.add(Action.NEW_LIST);
+                }
+            }
+            actions.add(Action.BACK);
+            return actions;
+        }
+    }
+
+    public record Button(String id, Action action) {
+        private Button(Action action) {
+            this(PREFIX + UUID.randomUUID(), action);
+        }
+
+        public Component label() {
+            return translatable(action.label);
+        }
+    }
+
+    public record Screen(Page page, List<Component> body, List<Button> buttons, Button exit) {
+        public Component title() {
+            return translatable(page.title);
+        }
+
+        public boolean searchable() {
+            return buttons.stream().anyMatch(button -> button.action == Action.SEARCH);
+        }
+    }
+
+    public record Selection(Page page, Action action, String search) {}
 
     private final Map<UUID, Screen> active = new ConcurrentHashMap<>();
     private final Function<P, UUID> owner;
     private final BiConsumer<P, Screen> show;
-    private final BiConsumer<P, Component> feedback;
+    private final Function<P, Access> permissions;
+    private final BiConsumer<P, Selection> execute;
 
-    public WaypointDialogs(Function<P, UUID> owner, BiConsumer<P, Screen> show, BiConsumer<P, Component> feedback) {
+    public WaypointDialogs(Function<P, UUID> owner, BiConsumer<P, Screen> show, Function<P, Access> permissions,
+                           BiConsumer<P, Selection> execute) {
         this.owner = owner;
         this.show = show;
-        this.feedback = feedback;
+        this.permissions = permissions;
+        this.execute = execute;
     }
 
     public void open(P player) {
-        Screen screen = new Screen(translatable("wp.menu.title"), List.of(new Button("wp.search")),
-                new Button("gui.cancel"));
+        display(player, Page.PICKER, permissions.apply(player));
+    }
+
+    private void display(P player, Page page, Access access) {
+        List<Component> body = new ArrayList<>();
+        if (page == Page.REMOTE && access.remoteTravelBlocked()) {
+            body.add(translatable("wp.dialog.remote_stale"));
+        }
+        if (page == Page.PRIVATE && !access.privateList() && !access.privateAdd()) {
+            body.add(translatable("wp.dialog.private_command"));
+        }
+        Screen screen = new Screen(page, List.copyOf(body), access.choices(page).stream().map(Button::new).toList(),
+                new Button(Action.CLOSE));
         active.put(owner.apply(player), screen);
         show.accept(player, screen);
     }
 
+    /** Called on the sender's owning thread. Consume exactly the screen that issued the button. */
     public void respond(P player, String id, @Nullable String search) {
         UUID key = owner.apply(player);
         Screen screen = active.get(key);
@@ -52,9 +139,26 @@ public final class WaypointDialogs<P> {
             active.remove(key, screen);
             return;
         }
-        if (!screen.buttons().get(0).id().equals(id) || search == null || search.length() > SEARCH_LIMIT) return;
-        if (active.remove(key, screen)) {
-            feedback.accept(player, translatable("wp.search.results", Component.text(search)));
+        Button button = screen.buttons().stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
+        if (button == null) return;
+        Action action = button.action();
+        if (action == Action.SEARCH && (search == null || search.length() > SEARCH_LIMIT)) return;
+        if (!active.remove(key, screen)) return;
+
+        Access access = permissions.apply(player);
+        Page page = screen.page();
+        if (!access.allows(page)) {
+            display(player, Page.PICKER, access);
+        } else if (!access.choices(page).contains(action)) {
+            display(player, page, access);
+        } else {
+            switch (action) {
+                case SHARED -> display(player, Page.SHARED, access);
+                case PRIVATE -> display(player, Page.PRIVATE, access);
+                case REMOTE -> display(player, Page.REMOTE, access);
+                case BACK -> display(player, Page.PICKER, access);
+                default -> execute.accept(player, new Selection(page, action, action == Action.SEARCH ? search : ""));
+            }
         }
     }
 

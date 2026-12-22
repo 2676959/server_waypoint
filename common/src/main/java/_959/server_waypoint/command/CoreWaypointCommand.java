@@ -70,7 +70,12 @@ import _959.server_waypoint.text.feedback.ListScreen;
 import _959.server_waypoint.text.feedback.PickerScreens;
 import _959.server_waypoint.text.feedback.HelpScreen;
 import _959.server_waypoint.text.feedback.HelpTopics;
+import _959.server_waypoint.crossserver.RemoteCatalogState;
+import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
+import _959.server_waypoint.crossserver.catalog.RemoteCatalogQuery;
 import _959.server_waypoint.dialog.WaypointDialogs;
+import _959.server_waypoint.text.feedback.ListActions;
+import _959.server_waypoint.text.feedback.RemoteScreens;
 import _959.server_waypoint.text.feedback.MenuScreen;
 import _959.server_waypoint.text.feedback.PlacedWaypoint;
 import _959.server_waypoint.util.TriConsumer;
@@ -100,6 +105,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -142,6 +148,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
     private final ThreadLocal<PrivateInvocation> privateInvocation = new ThreadLocal<>();
 
     private final RemoteWaypointCommand<S> remoteCommand;
+    private @Nullable WaypointDialogs<P> dialogs;
     private volatile RemoteTeleportInitiator<S> remoteTeleport = (source, selection, feedback) -> feedback.accept(new RemoteTeleportInitiator.Feedback(Result.UNSUPPORTED));
 
     private final PermissionKeys<K> permissionKeys;
@@ -838,10 +845,57 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         return RequiredArgumentBuilder.<S, String>argument(name, string()).suggests(suggestions);
     }
 
-    private WaypointDialogs<P> dialogs;
+    /** Recreate the player's own source on every response, including after permission changes. */
+    public final WaypointDialogs<P> enableDialogs(Function<P, S> source, BiConsumer<P, WaypointDialogs.Screen> show) {
+        dialogs = new WaypointDialogs<>(player -> sender.playerActor(player).playerId(), show,
+                player -> dialogAccess(source.apply(player)),
+                (player, selection) -> executeDialog(source.apply(player), player, selection));
+        return dialogs;
+    }
 
-    public final void enableDialogs(WaypointDialogs<P> dialogs) {
-        this.dialogs = Objects.requireNonNull(dialogs);
+    private WaypointDialogs.Access dialogAccess(S source) {
+        Collection<CatalogReceiver.View> catalogs = remoteCommand.canList(source)
+                ? waypointServer.remoteCatalogStore().snapshot().values() : List.of();
+        boolean stale = !catalogs.isEmpty() && remoteCommand.canTeleport(source)
+                && catalogs.stream().allMatch(view -> view.state() == RemoteCatalogState.STALE);
+        boolean list = inPrivateMode(() -> privateAllowed(source, LIST_COMMAND));
+        boolean add = inPrivateMode(() -> privateAllowed(source, ADD_COMMAND));
+        return new WaypointDialogs.Access(hasAddPermission(source), list || add || privateAvailable(source),
+                list, add, !catalogs.isEmpty(), stale);
+    }
+
+    /** Use the existing scoped chat screens until the native browser and editor take over. */
+    private void executeDialog(S source, P player, WaypointDialogs.Selection selection) {
+        if (selection.page() == WaypointDialogs.Page.REMOTE) {
+            if (remoteCommand.canList(source)) {
+                sendPlayerMessage(player, RemoteScreens.picker(viewer(source),
+                        RemoteCatalogQuery.servers(waypointServer.remoteCatalogStore().snapshot()), 1, CONFIG.defaultPageLimit()));
+            }
+            return;
+        }
+        boolean create = selection.action() == WaypointDialogs.Action.ADD
+                || selection.action() == WaypointDialogs.Action.NEW_LIST;
+        if (selection.page() == WaypointDialogs.Page.PRIVATE) {
+            executePrivate(source, player, create ? ADD_COMMAND : LIST_COMMAND, () -> dialogFeedback(source, selection));
+        } else if (!create || hasAddPermission(source)) {
+            dialogFeedback(source, selection);
+        }
+    }
+
+    private int dialogFeedback(S source, WaypointDialogs.Selection selection) {
+        switch (selection.action()) {
+            case ADD -> {
+                return executeAddPicker(source, 1);
+            }
+            case NEW_LIST -> {
+                Component prompt = ListActions.newList(dimensions(source), toDimensionName(getSourceDimension(source)));
+                if (prompt == null) return 0;
+                sendMessage(source, prompt);
+            }
+            case BROWSE, SEARCH -> showAllDimensions(source, ListQuery.DEFAULT.withSearch(selection.search()));
+            default -> throw new IllegalArgumentException("Unexpected collection action " + selection.action());
+        }
+        return Command.SINGLE_SUCCESS;
     }
 
     public @NotNull LiteralCommandNode<S> build() {
@@ -935,6 +989,10 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             sender.sendError(source, Errors.playerOnly());
             return 0;
         }
+        return executePrivate(source, player, action, () -> executable.run(context));
+    }
+
+    private int executePrivate(S source, P player, String action, ScopedAction<Integer> operation) {
         WaypointCollectionKey key = WaypointCollectionKey.privateFor(sender.playerActor(player).playerId());
         executeCollectionCommand(source, () -> {
             if (!inPrivateMode(() -> privateAllowed(source, action))) {
@@ -943,7 +1001,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             }
             List<Runnable> afterPersistence = new java.util.ArrayList<>();
             try {
-                withPrivateCollection(key, player, afterPersistence, () -> executable.run(context));
+                withPrivateCollection(key, player, afterPersistence, operation);
             } catch (PrivateWaypointStore.QuotaExceededException exception) {
                 sender.sendError(source, Errors.of(exception.quota() == PrivateWaypointStore.Quota.LISTS
                         ? "wp.error.private.list_quota" : "wp.error.private.waypoint_quota"));
@@ -1328,7 +1386,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         Component reference = navigation == null ? null : navigation.reference(
                 dimensions(source, navigation.collectionKey().scope()));
         sendMessage(source, MenuScreen.menu(viewer, dimensions(source, viewer),
-                navigation, remoteAvailable, reference));
+                navigation, remoteAvailable, reference, dialogs != null && getPlayer(source) != null));
     }
 
     private LiteralArgumentBuilder<S> helpCommandNode() {
@@ -2767,13 +2825,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         ListQuery query = new ListQuery(getOptionalString(context, SEARCH_QUERY_ARG, ""), sortMode, reversed, view,
                 getOptionalInteger(context, PAGE_NUMBER_ARG, 1), optionalLimit(context));
         if (scope == ListScope.ALL_DIMENSIONS) {
-            Viewer viewer = viewer(source);
-            DimensionStyle dims = dimensions(source, viewer);
-            int pageLimit = query.pageLimit(CONFIG.defaultPageLimit());
-            sendMessage(source, query.searching()
-                    ? DimensionScreens.allSearch(dims, queryEngine().queryAll(engineQuery(source, query)),
-                    query, pageLimit)
-                    : DimensionScreens.all(dims, knownDimensions(source), query, pageLimit));
+            showAllDimensions(source, query);
             return;
         }
         D dimensionArgument = scope == ListScope.CURRENT_DIMENSION
@@ -2783,6 +2835,16 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                 ? fixedListName
                 : scope == ListScope.WAYPOINT_LIST ? getString(context, LIST_NAME_ARG) : null;
         sendMessage(source, listScreen(source, dimensionArgument, listName, query));
+    }
+
+    private void showAllDimensions(S source, ListQuery query) {
+        Viewer viewer = viewer(source);
+        DimensionStyle dims = dimensions(source, viewer);
+        int pageLimit = query.pageLimit(CONFIG.defaultPageLimit());
+        sendMessage(source, query.searching()
+                ? DimensionScreens.allSearch(dims, queryEngine().queryAll(engineQuery(source, query)),
+                query, pageLimit)
+                : DimensionScreens.all(dims, knownDimensions(source), query, pageLimit));
     }
 
     private int executeDimensionList(S source, int page) {

@@ -109,7 +109,7 @@ public class ServerWaypointForge implements IPlatformConfigPath {
                 uploadCoordinator
         );
         this.waypointCommand = new WaypointCommand(this.waypointServer, messageSender, permissionManager, uploadCoordinator);
-        this.waypointServer.configureCrossServer(this.waypointCommand, permissionManager);
+        this.waypointServer.configureCommands(this.waypointCommand, permissionManager);
 
         //? if < 1.21.6
         /*IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();*/
@@ -189,7 +189,7 @@ public class ServerWaypointForge implements IPlatformConfigPath {
         if (event.getEntity() instanceof ServerPlayer player) {
             this.c2sPacketHandler.onDisconnect(player);
             //? if >=1.21.6 {
-            waypointServer.dialogs.sessions.disconnect(player);
+            waypointServer.dialogs().disconnect(player);
             //?}
             this.waypointServer.navigation().onPlayerQuit(player);
         }
