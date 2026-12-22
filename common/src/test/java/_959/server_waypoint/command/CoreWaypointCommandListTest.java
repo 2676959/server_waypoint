@@ -846,26 +846,19 @@ class CoreWaypointCommandListTest {
 
         TestWaypointCommand(WaypointServerCore server, TestMessageSender sender,
                 PermissionManager<TestSource, String, Object> permissionManager, NavigationService<Object> navigation) {
-            super(
-                    server,
-                    sender,
-                    permissionManager,
-                    navigation,
-                    new UploadCoordinator<>(
-                            server,
-                            (player, message) -> {
-                            },
-                            packet -> {
-                            },
-                            player -> true,
-                            player -> true,
-                            navigation,
-                            player -> new PlayerActionLog.Actor(new UUID(0L, 0L), "player")
-                    ),
-                    StringArgumentType::string,
-                    StringArgumentType::string,
-                    TestWaypointCommand::iconArgument
-            );
+            this(server, sender, permissionManager, navigation, new UploadCoordinator<>(
+                    server, (player, message) -> {}, packet -> {}, player -> true, player -> true, navigation,
+                    player -> new PlayerActionLog.Actor(new UUID(0L, 0L), "player")));
+        }
+
+        final UploadCoordinator<Object> uploads;
+
+        private TestWaypointCommand(WaypointServerCore server, TestMessageSender sender,
+                PermissionManager<TestSource, String, Object> permissionManager, NavigationService<Object> navigation,
+                UploadCoordinator<Object> uploads) {
+            super(server, sender, permissionManager, navigation, uploads, StringArgumentType::string,
+                    StringArgumentType::string, TestWaypointCommand::iconArgument);
+            this.uploads = uploads;
         }
 
         private static NavigationService<Object> navigationService() {

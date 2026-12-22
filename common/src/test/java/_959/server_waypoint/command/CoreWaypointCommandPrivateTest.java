@@ -27,6 +27,10 @@ import _959.server_waypoint.text.chat.ChatAssert;
 import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.core.collection.WaypointCollectionKey;
 import _959.server_waypoint.core.logging.PlayerActionLog;
+import _959.server_waypoint.core.network.upload.UploadConflictPolicy;
+import _959.server_waypoint.core.network.upload.UploadCoordinator;
+import _959.server_waypoint.core.network.upload.UploadScope;
+import _959.server_waypoint.core.network.upload.UploadTarget;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
 import _959.server_waypoint.core.waypoint.WaypointPos;
@@ -76,6 +80,7 @@ class CoreWaypointCommandPrivateTest {
     private String arrivalDimension;
     private final Map<Object, WaypointDialogs.Screen> screens = new HashMap<>();
     private WaypointDialogs<Object> dialogs;
+    private UploadCoordinator<Object> uploads;
     private final List<_959.server_waypoint.core.network.WaypointScopedMessage> privateUpdates = new ArrayList<>();
     private final List<Object> privateRecipients = new ArrayList<>();
 
@@ -158,6 +163,7 @@ class CoreWaypointCommandPrivateTest {
             }
         };
         dispatcher = new CommandDispatcher<>();
+        uploads = command.uploads;
         dialogs = command.enableDialogs(player -> source, screens::put);
         command.register(dispatcher);
     }
@@ -632,6 +638,54 @@ class CoreWaypointCommandPrivateTest {
         submit(Action.SAVE, Map.of(Field.ID, "Forbidden"));
         assertNull(waypoint(alice, "Forbidden"));
         assertFalse(choices().contains(Action.SAVE));
+    }
+
+    @Test void uploadBlocksSaveUntilRetryAndNavigationTracksOnlyCommittedChanges() throws Exception {
+        add();
+        run("private navigate overworld Homes Base bossbar");
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        var begin = uploads.begin(bob, UploadTarget.XAERO, UploadScope.WORLD, UploadConflictPolicy.SERVER,
+                false, List.of("overworld"), null, null, new PlayerActionLog.Actor(bob, "Bob"));
+        assertEquals(UploadCoordinator.BeginStatus.STARTED, begin.status());
+        privateUpdates.clear();
+        submit(Action.SAVE, Map.of(Field.X, "55"));
+        assertTrue(body().contains("paused"), body());
+        assertEquals("55", fields().get(Field.X));
+        assertEquals(source.position(), waypoint(alice, "Base").pos());
+        assertEquals(source.position(), navigation.status(alice).session().target().position());
+        assertTrue(privateUpdates.isEmpty());
+        uploads.onDisconnect(bob);
+        submit(Action.SAVE, Map.of());
+        assertEquals(55, waypoint(alice, "Base").x());
+        assertEquals(waypoint(alice, "Base").pos(), navigation.status(alice).session().target().position());
+        assertEquals(1, privateUpdates.size());
+        openBase(Action.PRIVATE);
+        click(Action.REMOVE);
+        click(Action.CONFIRM);
+        assertEquals(NavigationResult.Code.NO_ACTIVE_SESSION, navigation.status(alice).code());
+    }
+
+    @Test void privateQuotaKeepsDraftAndDiscardLeavesStorageUntouched() throws Exception {
+        add();
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"privateWaypoints\":{\"maxWaypointsPerPlayer\":1}}", Config.class);
+        privateUpdates.clear();
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.ADD);
+        submit(Action.CONTINUE, Map.of(Field.LIST, "Homes"));
+        submit(Action.ADVANCED, Map.of(Field.ID, "Other"));
+        escape(Map.of(Field.DESCRIPTION, "Still here"));
+        submit(Action.SAVE, Map.of());
+        assertTrue(body().contains("limit"), body());
+        assertEquals("Other", fields().get(Field.ID));
+        submit(Action.ADVANCED, Map.of());
+        assertEquals("Still here", fields().get(Field.DESCRIPTION));
+        escape(Map.of());
+        escape(Map.of());
+        click(Action.DISCARD);
+        assertNull(waypoint(alice, "Other"));
+        assertTrue(privateUpdates.isEmpty());
     }
 
     @Test void failedPersistenceKeepsDraftAndPublishesOnlyAfterRetry() throws Exception {
