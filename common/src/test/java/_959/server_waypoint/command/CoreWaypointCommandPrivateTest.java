@@ -500,6 +500,43 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(body().contains("Not loaded"));
     }
 
+    @Test void sortAppliesAcrossAllListsBeforePaging() throws Exception {
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"defaultPageLimit\":1}", Config.class);
+        server.putWaypointList("overworld", new WaypointList("First", 1, List.of(
+                new SimpleWaypoint("Zulu", "Z", new WaypointPos(600, 64, 200), 0, 0, false))));
+        server.putWaypointList("overworld", new WaypointList("Second", 1, List.of(
+                new SimpleWaypoint("Alpha", "A", source.position(), 0, 0, false))));
+        run("ui");
+        click(Action.SHARED);
+        click(Action.BROWSE);
+        click(Action.ALL);
+        click(Action.SORT);
+        clickLabel("A to Z");
+        assertTrue(labels().get(0).startsWith("Alpha · Second"));
+        click(Action.NEXT);
+        assertTrue(labels().get(0).startsWith("Zulu · First"));
+        click(Action.SORT);
+        clickLabel("Nearest first");
+        assertTrue(labels().get(0).startsWith("Alpha · Second"));
+        click(Action.SORT);
+        clickLabel("Farthest first");
+        assertTrue(labels().get(0).startsWith("Zulu · First"));
+    }
+
+    @Test void blankIdentifiersAreVisibleInRowsPathsAndDetails() throws Exception {
+        server.putWaypointList("overworld", new WaypointList("", 1, List.of(
+                new SimpleWaypoint(" ", "B", source.position(), 0, 0, false))));
+        run("ui");
+        click(Action.SHARED);
+        click(Action.BROWSE);
+        click(Action.DIMENSION);
+        clickLabel("\"\" (1)");
+        assertTrue(body().contains(" / \"\""));
+        clickLabel("\" \"");
+        assertTrue(body().contains(" / \"\""));
+        assertTrue(body().contains("\" \""));
+    }
+
     @Test void remoteRequiresCatalogAndListGrantAndExplainsStalenessOnlyToTravelers() throws Exception {
         grants.put("server_waypoint.command.remote.tp", true);
         run("ui");

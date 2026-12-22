@@ -3,6 +3,7 @@ package _959.server_waypoint.dialog;
 import _959.server_waypoint.core.WaypointFilesManagerCore;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListDisplayModel;
 import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointQueryEngine;
 import _959.server_waypoint.core.waypoint.WaypointSorting;
@@ -126,9 +127,13 @@ public final class WaypointBrowser {
         controls(page, lists.size(), next -> new Lists(view.back, view.dimension, next), view.back);
     }
 
+    private static String identifier(String id) {
+        return id.isBlank() ? "\"" + id + "\"" : id;
+    }
+
     private static Component name(String display, String id) {
         String label = plainText(display);
-        return text(label.isBlank() || label.equals(id) ? id : label + " (" + id + ")");
+        return text(label.isBlank() || label.equals(id) ? identifier(id) : label + " (" + identifier(id) + ")");
     }
 
     private void results(Results view) {
@@ -144,7 +149,7 @@ public final class WaypointBrowser {
         int page = page(filter.page(), count);
         Results here = view.with(filter.withPage(page));
         Component path = view.dimension == null ? translatable("wp.all.title") : dimensionName(view.dimension);
-        if (view.list != null) path = path.append(text(" / " + view.list));
+        if (view.list != null) path = path.append(text(" / " + identifier(view.list)));
         body.add(path);
         if (filter.searching()) body.add(translatable("wp.search.results", text(filter.search())));
         body.add(sortLabel(filter));
@@ -153,24 +158,16 @@ public final class WaypointBrowser {
                     : translatable("wp.list.empty.sentence"));
         }
 
-        // Keep the engine's list grouping and order. Allocate buttons only for this page.
-        int skip = (page - 1) * limit;
-        for (var dimension : result.dimensions()) {
-            for (var list : dimension.lists()) {
-                if (skip >= list.waypoints().size()) {
-                    skip -= list.waypoints().size();
-                    continue;
-                }
-                for (int i = skip; i < list.waypoints().size() && buttons.size() < limit; i++) {
-                    SimpleWaypoint waypoint = list.waypoints().get(i);
-                    Component label = name(waypoint.displayName(), waypoint.name());
-                    if (view.list == null) label = label.append(text(" · " + list.listName()));
-                    if (view.dimension == null) label = label.append(text(" · ")).append(dimensionName(dimension.dimensionName()));
-                    buttons.add(new Button(Action.DETAILS, label,
-                            new Details(here, dimension.dimensionName(), list.listName(), waypoint.name(), null)));
-                }
-                skip = 0;
-            }
+        // The query engine sorts within lists. A flat page needs the order across the entire result.
+        var rows = WaypointListDisplayModel.build(result, false).flatWaypoints();
+        for (var row : slice(rows, page)) {
+            SimpleWaypoint waypoint = row.waypoint();
+            String list = row.sourceList().name();
+            Component label = name(waypoint.displayName(), waypoint.name());
+            if (view.list == null) label = label.append(text(" · " + identifier(list)));
+            if (view.dimension == null) label = label.append(text(" · ")).append(dimensionName(row.dimensionName()));
+            buttons.add(new Button(Action.DETAILS, label,
+                    new Details(here, row.dimensionName(), list, waypoint.name(), null)));
         }
         buttons.add(new Button(Action.SEARCH, here));
         if (filter.searching()) buttons.add(new Button(Action.CLEAR, here.with(filter.withSearch(""))));
@@ -226,9 +223,9 @@ public final class WaypointBrowser {
 
     private void details(Details view) {
         Target target = resolve(view);
-        body.add(dimensionName(view.dimension).append(text(" / " + view.list)));
+        body.add(dimensionName(view.dimension).append(text(" / " + identifier(view.list))));
         if (target == null) {
-            body.add(translatable("wp.error.no_waypoint", text(view.name), text(view.list)));
+            body.add(translatable("wp.error.no_waypoint", text(identifier(view.name)), text(identifier(view.list))));
         } else {
             if (view.revision != null && !view.revision.equals(target.revision)) {
                 body.add(translatable("wp.dialog.target_changed"));
