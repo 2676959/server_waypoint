@@ -1,6 +1,7 @@
 package _959.server_waypoint.core.collection;
 
 import _959.server_waypoint.config.PrivateWaypointConfig;
+import _959.server_waypoint.core.WaypointChange;
 import _959.server_waypoint.core.WaypointFileManager;
 import _959.server_waypoint.core.WaypointFilesManagerCore;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
@@ -278,6 +279,27 @@ public final class PrivateWaypointStore implements AutoCloseable {
                 if (list.getSyncNum() != revisions[i] || current.get(list.name()) != list) return true;
             }
             return false;
+        }
+
+        @Override
+        public WaypointChange.Result commitChange(WaypointChange change, Consumer<WaypointChange.Result> preflight,
+                                                  Consumer<WaypointChange.Result> published) {
+            requireOwnerGate();
+            String dimension = change.target().dimensionName();
+            WaypointList list = list(dimension, change.target().listIdentifier());
+            if (change.operation() instanceof WaypointChange.CreateList && list == null) checkGrowth(false, true);
+            if (change.operation() instanceof WaypointChange.Add add
+                    && (list == null || list.getWaypointByName(add.waypoint().name()) == null)) {
+                checkGrowth(true, list == null);
+            }
+            // This operation writes synchronously or rolls back. Do not flush a second time
+            // merely because trackChanges observed the replacement objects during rollback.
+            boolean dirty = dirtyDimensions.contains(dimension);
+            try {
+                return super.commitChange(change, preflight, published);
+            } finally {
+                if (!dirty) dirtyDimensions.remove(dimension);
+            }
         }
 
         @Override

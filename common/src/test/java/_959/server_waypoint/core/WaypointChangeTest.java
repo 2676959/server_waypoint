@@ -1,0 +1,69 @@
+package _959.server_waypoint.core;
+
+import _959.server_waypoint.core.edit.EditResultStatus;
+import _959.server_waypoint.core.edit.EditTarget;
+import _959.server_waypoint.core.edit.PatchField;
+import _959.server_waypoint.core.edit.WaypointListPatch;
+import _959.server_waypoint.core.waypoint.SimpleWaypoint;
+import _959.server_waypoint.core.waypoint.WaypointPos;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class WaypointChangeTest {
+    @TempDir Path directory;
+    private final EditTarget list = EditTarget.list("minecraft:overworld", "Homes");
+
+    @Test void failureRollsBackBeforePublicationAndCanBeRetried() throws Exception {
+        var files = new WaypointFilesManagerCore(directory);
+        var published = new AtomicInteger();
+        var create = new WaypointChange(list, null, new WaypointChange.CreateList("Houses"));
+        var result = files.commitChange(create, ignored -> {}, ignored -> published.incrementAndGet());
+        assertEquals(EditResultStatus.SUCCESS, result.status());
+        var edit = new WaypointChange(list, result.list().revision(), new WaypointChange.EditList(
+                new WaypointListPatch(PatchField.set("Bases"), PatchField.clear())));
+        var file = files.getWaypointFileManager(list.dimensionName());
+        assertThrows(IllegalArgumentException.class, () -> files.commitChange(edit, ignored -> {
+            throw new IllegalArgumentException("encoding failed");
+        }, ignored -> fail()));
+        Path path = file.getDimensionFile();
+        Files.delete(path);
+        Files.createDirectory(path);
+        assertEquals(EditResultStatus.PERSISTENCE_FAILED, files.commitChange(edit, ignored -> {}, ignored -> fail()).status());
+        assertEquals(result.list().revision(), file.getWaypointListByName("Homes").revision());
+        assertNull(file.getWaypointListByName("Bases"));
+        Files.delete(path);
+        files.commitChange(edit, ignored -> {}, ignored -> published.incrementAndGet());
+        assertEquals(2, published.get());
+        var restarted = new WaypointFilesManagerCore(directory);
+        restarted.initOrReadCurrentWaypointFiles();
+        assertNotNull(restarted.getWaypointFileManager(list.dimensionName()).getWaypointListByName("Bases"));
+    }
+
+    @Test void addAndDeleteCheckTheExactListIncludingItsGeneration() {
+        var files = new WaypointFilesManagerCore(directory);
+        var create = new WaypointChange(list, null, new WaypointChange.CreateList("Homes"));
+        var first = files.commitChange(create, ignored -> {}, ignored -> {}).list().revision();
+        var remove = new WaypointChange(list, first, new WaypointChange.Remove());
+        files.commitChange(remove, ignored -> {}, ignored -> {});
+        var second = files.commitChange(create, ignored -> {}, ignored -> {}).list().revision();
+        assertEquals(first.syncNum(), second.syncNum());
+        assertNotEquals(first, second);
+        var add = new WaypointChange.Add(new SimpleWaypoint("Base", "B", new WaypointPos(1, 2, 3), 0, 0, true));
+        var target = EditTarget.waypoint(list.dimensionName(), "Homes", "Base");
+        for (var stale : java.util.List.of(remove, new WaypointChange(target, first, add))) {
+            assertEquals(EditResultStatus.STALE_REVISION,
+                    files.commitChange(stale, ignored -> fail(), ignored -> fail()).status());
+        }
+        var added = files.commitChange(new WaypointChange(target, second, add), ignored -> {}, ignored -> {});
+        assertEquals(EditResultStatus.SUCCESS, added.status());
+        var nonEmpty = new WaypointChange(list, added.list().revision(), new WaypointChange.Remove());
+        assertNotEquals(EditResultStatus.SUCCESS, files.commitChange(nonEmpty, ignored -> fail(), ignored -> fail()).status());
+        assertEquals(1, files.getWaypointFileManager(list.dimensionName()).getWaypointListByName("Homes").size());
+    }
+}

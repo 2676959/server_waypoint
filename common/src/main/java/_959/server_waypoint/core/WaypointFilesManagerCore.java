@@ -175,6 +175,38 @@ public class WaypointFilesManagerCore {
         );
     }
 
+    /** Persist before publishing. Failed encoding or I/O restores the entire pre-mutation state. */
+    public WaypointChange.Result commitChange(WaypointChange change, Consumer<WaypointChange.Result> preflight,
+                                              Consumer<WaypointChange.Result> published) {
+        String dimension = change.target().dimensionName();
+        return mutateDimension(dimension, () -> {
+            WaypointFileManager current = fileManagerMap.get(dimension);
+            WaypointFileManager file = current != null ? current
+                    : WaypointFileManager.buildFromDimensionName(waypointFilesDir, dimension);
+            try {
+                var result = file.applyAtomicMutation(ignored -> {
+                    var changed = change.apply(file);
+                    if (changed.status() == EditResultStatus.SUCCESS) {
+                        preflight.accept(changed);
+                        try {
+                            saveWaypointFileLocked(file);
+                        } catch (IOException failure) {
+                            throw new UncheckedIOException(failure);
+                        }
+                    }
+                    return changed;
+                }).value();
+                if (current == null && result.status() == EditResultStatus.SUCCESS) fileManagerMap.put(dimension, file);
+                return result;
+            } catch (UncheckedIOException failure) {
+                LOGGER.error("Could not persist waypoint change in {}", dimension, failure.getCause());
+                return WaypointChange.Result.rejected(EditResultStatus.PERSISTENCE_FAILED);
+            }
+        }, result -> {
+            if (result.status() == EditResultStatus.SUCCESS) published.accept(result);
+        });
+    }
+
     public AddWaypointResult addWaypoint(
             String dimensionName,
             String listName,
