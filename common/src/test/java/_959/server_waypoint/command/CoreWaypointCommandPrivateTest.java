@@ -68,6 +68,9 @@ class CoreWaypointCommandPrivateTest {
     private CommandDispatcher<TestSource> dispatcher;
     private NavigationService<Object> navigation;
     private int teleports;
+    private WaypointPos destination;
+    private int heading;
+    private String arrivalDimension;
     private final Map<Object, WaypointDialogs.Screen> screens = new HashMap<>();
     private WaypointDialogs<Object> dialogs;
     private final List<_959.server_waypoint.core.network.WaypointScopedMessage> privateUpdates = new ArrayList<>();
@@ -135,10 +138,16 @@ class CoreWaypointCommandPrivateTest {
         }));
         var command = new TestWaypointCommand(server, sender, permissions, navigation) {
             @Override protected Object getPlayer(TestSource s) { return executor; }
+            @Override protected Map<String, String> getDimensionTypes(TestSource s) {
+                return Map.of("overworld", "minecraft:overworld", "end", "minecraft:the_end");
+            }
             @Override protected java.util.concurrent.CompletionStage<Boolean> teleportPlayer(TestSource s, Object player,
                     String dimension, WaypointPos pos, int yaw) {
                 teleports++;
-                assertEquals(source.position(), pos);
+                assertEquals(executor, player);
+                arrivalDimension = dimension;
+                destination = pos;
+                heading = yaw;
                 return java.util.concurrent.CompletableFuture.completedFuture(true);
             }
             @Override protected void executeByServer(TestSource s, Runnable task) {
@@ -373,6 +382,124 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(body().contains("Base"));
     }
 
+    private void openBase(Action collection) throws Exception {
+        run("ui");
+        click(collection);
+        dialogs.respond(executor, id(Action.SEARCH), "Base");
+        click(Action.DETAILS);
+    }
+
+    private void sharedBase(int x) {
+        server.putWaypointList("overworld", new WaypointList("Homes", 1, List.of(
+                new SimpleWaypoint("Base", "B", new WaypointPos(x, 72, 80), 0x88AA00, 45, true))));
+    }
+
+    @Test void dialogTravelUsesTheSelectedCollectionEvenForIdenticalNames() throws Exception {
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"defaultNavigationMethods\":[\"bossbar\"]}", Config.class);
+        add();
+        sharedBase(57);
+        grants.put("server_waypoint.command.tp", true);
+        grants.put("server_waypoint.command.private.tp", true);
+        openBase(Action.SHARED);
+        clickLabel("Navigate");
+        var shared = navigation.status(alice).session().target();
+        assertEquals(WaypointCollectionKey.shared(), shared.collectionKey());
+        assertEquals(new WaypointPos(57, 72, 80), shared.position());
+        openBase(Action.PRIVATE);
+        clickLabel("Navigate");
+        var personal = navigation.status(alice).session().target();
+        assertEquals(WaypointCollectionKey.privateFor(alice), personal.collectionKey());
+        assertEquals(source.position(), personal.position());
+        assertEquals(NavigationResult.Code.NO_ACTIVE_SESSION, navigation.status(bob).code());
+
+        openBase(Action.PRIVATE);
+        clickLabel("Teleport");
+        assertEquals(source.position(), destination);
+        assertEquals(90, heading);
+        openBase(Action.SHARED);
+        clickLabel("Teleport");
+        assertEquals(new WaypointPos(57, 72, 80), destination);
+        assertEquals("overworld", arrivalDimension);
+        assertEquals(45, heading);
+        assertEquals(2, teleports);
+    }
+
+    @Test void selectingAnotherDimensionScopesListsSortsAndTeleport() throws Exception {
+        sharedBase(57);
+        server.putWaypointList("end", new WaypointList("Homes", 1, List.of(
+                new SimpleWaypoint("Base", "B", new WaypointPos(11, 70, 40), 0, 30, false))));
+        grants.put("server_waypoint.command.tp", true);
+        run("ui");
+        click(Action.SHARED);
+        click(Action.BROWSE);
+        clickLabel("end");
+        click(Action.LIST);
+        click(Action.SORT);
+        assertFalse(labels().contains("Nearest first"));
+        assertTrue(body().contains("Distance needs"));
+        click(Action.BACK);
+        click(Action.DETAILS);
+        assertTrue(body().contains("11, 70, 40"));
+        String travel = id(Action.TELEPORT);
+        dialogs.respond(alice, travel, null);
+        dialogs.respond(alice, travel, null);
+        assertEquals(1, teleports);
+        assertEquals("end", arrivalDimension);
+        assertEquals(new WaypointPos(11, 70, 40), destination);
+    }
+
+    @Test void revokedOrForeignTravelDoesNotMoveEitherPlayerOrCreateNavigation() throws Exception {
+        add();
+        grants.put("server_waypoint.command.tp", true);
+        grants.put("server_waypoint.command.private.tp", true);
+        openBase(Action.PRIVATE);
+        String teleport = screens.get(alice).buttons().stream()
+                .filter(button -> ChatAssert.render(button.label()).equals("Teleport")).findFirst().orElseThrow().id();
+        dialogs.respond(bob, teleport, null);
+        grants.put("server_waypoint.command.private.tp", false);
+        dialogs.respond(alice, teleport, null);
+        assertFalse(labels().contains("Teleport"));
+        grants.put("server_waypoint.command.private.navigate", false);
+        clickLabel("Navigate");
+        assertEquals(List.of(Action.BACK), choices());
+        grants.put("server_waypoint.command.private.tp", true);
+        dialogs.respond(alice, teleport, null);
+        openBase(Action.PRIVATE);
+        grantOnly("tp");
+        clickLabel("Teleport");
+        assertFalse(body().contains("Base"));
+        assertEquals(0, teleports);
+        assertEquals(NavigationResult.Code.NO_ACTIVE_SESSION, navigation.status(alice).code());
+        assertEquals(NavigationResult.Code.NO_ACTIVE_SESSION, navigation.status(bob).code());
+    }
+
+    @Test void replacedListRequiresReviewBeforeTravelAndUnloadedTargetsExplainBlockedActions() throws Exception {
+        sharedBase(57);
+        grants.put("server_waypoint.command.tp", true);
+        openBase(Action.SHARED);
+        sharedBase(100);
+        clickLabel("Teleport");
+        assertEquals(0, teleports);
+        assertTrue(body().contains("100, 72, 80"));
+        assertTrue(body().contains("changed"));
+        clickLabel("Teleport");
+        assertEquals(new WaypointPos(100, 72, 80), destination);
+
+        server.putWaypointList("gone", new WaypointList("Other", 1, List.of(
+                new SimpleWaypoint("Missing", "M", source.position(), 0, 0, false))));
+        run("ui");
+        click(Action.SHARED);
+        dialogs.respond(alice, id(Action.SEARCH), "Missing");
+        click(Action.DETAILS);
+        assertEquals(List.of(Action.BACK), choices());
+        assertTrue(body().contains("Not loaded"));
+        grants.put("server_waypoint.command.tp", false);
+        grants.put("server_waypoint.command.navigate", false);
+        click(Action.BACK);
+        click(Action.DETAILS);
+        assertFalse(body().contains("Not loaded"));
+    }
+
     @Test void remoteRequiresCatalogAndListGrantAndExplainsStalenessOnlyToTravelers() throws Exception {
         grants.put("server_waypoint.command.remote.tp", true);
         run("ui");
@@ -581,6 +708,7 @@ class CoreWaypointCommandPrivateTest {
         assertThrows(CommandSyntaxException.class, () -> run("private tp overworld Homes Base"));
         grants.put("server_waypoint.command.private.tp", true);
         assertDoesNotThrow(() -> run("private tp overworld Homes Base"));
+        assertEquals(source.position(), destination);
     }
 
     @Test void restoreIsOwnerAndCollectionBoundAndSingleUse() throws Exception {

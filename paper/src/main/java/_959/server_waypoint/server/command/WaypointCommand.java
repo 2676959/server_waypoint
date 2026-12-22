@@ -116,6 +116,12 @@ public class WaypointCommand extends CoreWaypointCommand<CommandSourceStack, Str
     }
 
     @Override
+    protected World resolveDialogDimension(CommandSourceStack source, String id) {
+        NamespacedKey key = NamespacedKey.fromString(id);
+        return key == null ? null : source.getSender().getServer().getWorld(key);
+    }
+
+    @Override
     protected boolean isDimensionValid(CommandSourceStack source, World dimensionArgument) {
         return true;
     }

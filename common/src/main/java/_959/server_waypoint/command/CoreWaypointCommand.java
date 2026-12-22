@@ -86,6 +86,7 @@ import _959.server_waypoint.core.waypoint.WaypointIconPolicy;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.Message;
+import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -894,11 +895,37 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                 sendMessage(source, prompt);
             }
             default -> {
-                var browser = new WaypointBrowser(files(), viewer(source), getDimensionTypes(source), CONFIG.defaultPageLimit());
-                dialogs.display(player, browser.open(selection));
+                var browser = new WaypointBrowser(files(), viewer(source), getDimensionTypes(source),
+                        CONFIG.defaultPageLimit());
+                WaypointBrowser.Target target = browser.travelTarget(selection);
+                if (target == null) {
+                    dialogs.display(player, browser.open(selection));
+                    return Command.SINGLE_SUCCESS;
+                }
+                D dimension = resolveDialogDimension(source, target.dimension());
+                if (dimension == null || !isDimensionValid(source, dimension)) {
+                    sendDimensionError(source, target.dimension());
+                    return 0;
+                }
+                if (selection.action() == WaypointDialogs.Action.TELEPORT) {
+                    teleportToWaypoint(source, player, dimension, target.list(), target.waypoint());
+                } else {
+                    navigateToWaypoint(source, player, target.dimension(), target.list(), target.waypoint(), null);
+                }
             }
         }
         return Command.SINGLE_SUCCESS;
+    }
+
+    /** Parse only a canonical dimension ID obtained from the player's collection. */
+    protected @Nullable D resolveDialogDimension(S source, String id) {
+        StringReader reader = new StringReader(id);
+        try {
+            D dimension = dimensionArgumentProvider.get().parse(reader);
+            return !reader.canRead() && id.equals(toDimensionName(dimension)) ? dimension : null;
+        } catch (CommandSyntaxException ignored) {
+            return null;
+        }
     }
 
     public @NotNull LiteralCommandNode<S> build() {
@@ -2055,22 +2082,26 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
 
     private void executeTp(S source, D dimensionArgument, String listName, String name) {
         runWithSelectorTarget(source, dimensionArgument, listName, name, (fileManager, waypointList, waypoint) ->
-                runIfPlayerExists(source, player -> {
-                    PlayerActionLog.Context actor = actor(source);
-                    try {
-                        teleportPlayer(source, player, dimensionArgument, waypoint.pos(), waypoint.yaw())
-                                .whenComplete((success, error) -> PlayerActionLog.log(actor, "tp",
-                                        error == null && Boolean.TRUE.equals(success) ? "success" : "failed",
-                                        "dimension", fileManager.getDimensionName(), "list", listName, "waypoint", name));
-                    } catch (RuntimeException exception) {
-                        PlayerActionLog.log(actor, "tp", "failed", "dimension", fileManager.getDimensionName(),
-                                "list", listName, "waypoint", name);
-                        throw exception;
-                    }
-                    sendPlayerMessage(player, Results.teleported(
-                            DimensionStyle.local(recipientViewer(player), getDimensionTypes(source)),
-                            playerName(player, getPlayerDisplayName(player)), fileManager.getDimensionName(), waypointList, waypoint));
-                }));
+                runIfPlayerExists(source, player -> teleportToWaypoint(source, player, dimensionArgument, waypointList, waypoint)));
+    }
+
+    private void teleportToWaypoint(S source, P player, D dimensionArgument, WaypointList list, SimpleWaypoint waypoint) {
+        String dimension = toDimensionName(dimensionArgument);
+        String listName = list.name();
+        String name = waypoint.name();
+        PlayerActionLog.Context actor = actor(source);
+        try {
+            teleportPlayer(source, player, dimensionArgument, waypoint.pos(), waypoint.yaw())
+                    .whenComplete((success, error) -> PlayerActionLog.log(actor, "tp",
+                            error == null && Boolean.TRUE.equals(success) ? "success" : "failed",
+                            "dimension", dimension, "list", listName, "waypoint", name));
+        } catch (RuntimeException exception) {
+            PlayerActionLog.log(actor, "tp", "failed", "dimension", dimension, "list", listName, "waypoint", name);
+            throw exception;
+        }
+        sendPlayerMessage(player, Results.teleported(
+                DimensionStyle.local(recipientViewer(player), getDimensionTypes(source)),
+                playerName(player, getPlayerDisplayName(player)), dimension, list, waypoint));
     }
 
     private void executeNavigate(
@@ -2084,40 +2115,22 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         if (player == null) {
             return;
         }
-        runWithSelectorTarget(
-                source,
-                dimensionArgument,
-                listName,
-                waypointName,
-                (fileManager, waypointList, waypoint) -> {
-                    NavigationTarget target = new NavigationTarget(
-                            collectionKey(),
-                            fileManager.getDimensionName(),
-                            waypointList,
-                            waypoint
-                    );
-                    NavigationResult result;
-                    if (method == null) {
-                        NavigationResult status = this.navigationService.status(player);
-                        if (status.code() == NavigationResult.Code.NO_ACTIVE_SESSION) {
-                            result = this.navigationService.navigate(
-                                    player,
-                                    target,
-                                    CONFIG.defaultNavigationMethods()
-                            );
-                        } else {
-                            result = this.navigationService.retarget(player, target);
-                        }
-                    } else {
-                        result = this.navigationService.navigate(
-                                player,
-                                target,
-                                method
-                        );
-                    }
-                    sendNavigationResult(source, result);
-                }
-        );
+        runWithSelectorTarget(source, dimensionArgument, listName, waypointName, (fileManager, list, waypoint) ->
+                navigateToWaypoint(source, player, fileManager.getDimensionName(), list, waypoint, method));
+    }
+
+    private void navigateToWaypoint(S source, P player, String dimension, WaypointList list,
+                                    SimpleWaypoint waypoint, @Nullable NavigationMethod method) {
+        NavigationTarget target = new NavigationTarget(collectionKey(), dimension, list, waypoint);
+        NavigationResult result;
+        if (method != null) {
+            result = navigationService.navigate(player, target, method);
+        } else if (navigationService.status(player).code() == NavigationResult.Code.NO_ACTIVE_SESSION) {
+            result = navigationService.navigate(player, target, CONFIG.defaultNavigationMethods());
+        } else {
+            result = navigationService.retarget(player, target);
+        }
+        sendNavigationResult(source, result);
     }
 
     private void executeNavigate(

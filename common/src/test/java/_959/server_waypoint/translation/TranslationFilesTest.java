@@ -67,7 +67,7 @@ public class TranslationFilesTest {
         for (String language : LOCALES) {
             Locale locale = Locale.forLanguageTag(language.replace('_', '-'));
             var translations = load(language);
-            for (String name : List.of("open", "title", "shared", "close", "remote_stale", "private_command")) {
+            for (String name : List.of("open", "title", "shared", "close", "remote_stale", "target_changed", "private_command")) {
                 String key = "wp.dialog." + name;
                 String rendered = ChatAssert.render(Component.translatable(key), locale);
                 assertEquals(translations.get(key), rendered, language + " " + key);

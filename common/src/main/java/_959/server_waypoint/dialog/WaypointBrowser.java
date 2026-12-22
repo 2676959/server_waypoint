@@ -3,6 +3,7 @@ package _959.server_waypoint.dialog;
 import _959.server_waypoint.core.WaypointFilesManagerCore;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointList;
+import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointQueryEngine;
 import _959.server_waypoint.core.waypoint.WaypointSorting;
 import _959.server_waypoint.core.waypoint.WaypointSorting.SortMode;
@@ -50,7 +51,11 @@ public final class WaypointBrowser {
         }
     }
     private record Sort(Results back) implements View {}
-    private record Details(Results back, String dimension, String list, String name) implements View {}
+    private record Details(Results back, String dimension, String list, String name,
+                           @Nullable WaypointListRevision revision) implements View {}
+
+    /** Resolved only for the duration of one action, never retained by a button. */
+    public record Target(String dimension, WaypointList list, SimpleWaypoint waypoint, WaypointListRevision revision) {}
 
     private final WaypointFilesManagerCore files;
     private final DimensionStyle dims;
@@ -162,7 +167,7 @@ public final class WaypointBrowser {
                     if (view.list == null) label = label.append(text(" · " + list.listName()));
                     if (view.dimension == null) label = label.append(text(" · ")).append(dimensionName(dimension.dimensionName()));
                     buttons.add(new Button(Action.DETAILS, label,
-                            new Details(here, dimension.dimensionName(), list.listName(), waypoint.name())));
+                            new Details(here, dimension.dimensionName(), list.listName(), waypoint.name(), null)));
                 }
                 skip = 0;
             }
@@ -196,14 +201,39 @@ public final class WaypointBrowser {
         buttons.add(new Button(Action.BACK, back));
     }
 
-    private void details(Details view) {
+    /** Check the current collection's grants and resolve a fresh snapshot of the exact destination shown. */
+    public @Nullable Target travelTarget(Selection selection) {
+        if (!(selection.destination() instanceof Details view) || dims.isUnloaded(view.dimension)) return null;
+        boolean allowed = switch (selection.action()) {
+            case NAVIGATE -> dims.viewer().can(Viewer.Permission.NAVIGATE);
+            case TELEPORT -> dims.viewer().can(Viewer.Permission.TP);
+            default -> false;
+        };
+        if (!allowed) return null;
+        Target target = resolve(view);
+        return target != null && target.revision.equals(view.revision) ? target : null;
+    }
+
+    private @Nullable Target resolve(Details view) {
         var manager = files.getWaypointFileManager(view.dimension);
         var list = manager == null ? null : manager.getWaypointListByName(view.list);
-        var waypoint = list == null ? null : list.getWaypointByName(view.name);
+        if (list == null) return null;
+        synchronized (list) {
+            var waypoint = list.getWaypointByName(view.name);
+            return waypoint == null ? null : new Target(view.dimension, list, new SimpleWaypoint(waypoint), list.revision());
+        }
+    }
+
+    private void details(Details view) {
+        Target target = resolve(view);
         body.add(dimensionName(view.dimension).append(text(" / " + view.list)));
-        if (waypoint == null) {
+        if (target == null) {
             body.add(translatable("wp.error.no_waypoint", text(view.name), text(view.list)));
         } else {
+            if (view.revision != null && !view.revision.equals(target.revision)) {
+                body.add(translatable("wp.dialog.target_changed"));
+            }
+            SimpleWaypoint waypoint = target.waypoint;
             body.add(name(waypoint.displayName(), view.name));
             property("initials", text(waypoint.initials()));
             property("position", text(DimensionStyle.coordinates(waypoint.pos())));
@@ -213,6 +243,16 @@ public final class WaypointBrowser {
             if (waypoint.icon() != null) property("icon", text(waypoint.icon().toString()));
             if (!waypoint.keywords().isEmpty()) property("keywords", text(String.join(", ", waypoint.keywords())));
             if (!waypoint.description().isBlank()) property("description", text(plainText(waypoint.description())));
+
+            boolean navigate = dims.viewer().can(Viewer.Permission.NAVIGATE);
+            boolean teleport = dims.viewer().can(Viewer.Permission.TP);
+            if (dims.isUnloaded(view.dimension)) {
+                if (navigate || teleport) body.add(translatable("wp.dimension.not_loaded"));
+            } else {
+                Details confirmed = new Details(view.back, view.dimension, view.list, view.name, target.revision);
+                if (navigate) buttons.add(new Button(Action.NAVIGATE, confirmed));
+                if (teleport) buttons.add(new Button(Action.TELEPORT, confirmed));
+            }
         }
         buttons.add(new Button(Action.BACK, view.back));
     }

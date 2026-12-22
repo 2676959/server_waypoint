@@ -108,6 +108,7 @@
     "wp.dialog.shared": "共享",
     "wp.dialog.close": "关闭",
     "wp.dialog.remote_stale": "远程路标刷新前无法传送。",
+    "wp.dialog.target_changed": "列表已更改，请先确认目的地。",
     "wp.dialog.private_command": "使用 /wp private 并输入已知的路标或列表名称。",
   "wp.menu.title": "Server Waypoint",
   "wp.menu.open_gui": "打开界面",

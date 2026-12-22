@@ -108,6 +108,7 @@
     "wp.dialog.shared": "Shared",
     "wp.dialog.close": "Close",
     "wp.dialog.remote_stale": "Teleport is unavailable until the remote waypoints refresh.",
+    "wp.dialog.target_changed": "This list changed. Review the destination before traveling.",
     "wp.dialog.private_command": "Use /wp private with a known waypoint or list.",
   "wp.menu.title": "Server Waypoint",
   "wp.menu.open_gui": "Open GUI",

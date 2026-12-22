@@ -107,6 +107,7 @@
     "wp.dialog.shared": "Compartidos",
     "wp.dialog.close": "Cerrar",
     "wp.dialog.remote_stale": "El teletransporte no estará disponible hasta que se actualicen los puntos de ruta remotos.",
+    "wp.dialog.target_changed": "La lista ha cambiado. Revisa el destino antes de viajar.",
     "wp.dialog.private_command": "Usa /wp private con un punto de ruta o una lista que conozcas.",
   "wp.menu.title": "Server Waypoint",
   "wp.menu.open_gui": "Abrir interfaz",

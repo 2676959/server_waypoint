@@ -35,6 +35,7 @@ public final class WaypointDialogs<P> {
         BROWSE("wp.menu.browse"), SEARCH("wp.search"), ADD("wp.add.waypoint"), NEW_LIST("wp.new_list"),
         DIMENSION("wp.dimensions.title"), LIST("wp.menu.list"), ALL("wp.all"), DETAILS("wp.help.topic.details"),
         PREVIOUS("wp.page.previous"), NEXT("wp.page.next"), SORT("wp.sort"), CLEAR("wp.search.clear_search"),
+        NAVIGATE("wp.action.navigate"), TELEPORT("wp.action.teleport"),
         SERVERS("wp.remote.choose"), BACK("wp.action.back"), CLOSE("wp.dialog.close");
 
         private final String label;
