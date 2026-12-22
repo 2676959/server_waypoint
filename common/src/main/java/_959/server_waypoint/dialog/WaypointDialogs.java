@@ -99,7 +99,12 @@ public final class WaypointDialogs<P> {
         }
     }
 
-    public record Input(Field field, String initial) {}
+    public record Input(Field field, String initial) {
+        public int limit() {
+            // Native text inputs must accommodate the entire stored value.
+            return Math.max(field.limit(), initial.length());
+        }
+    }
 
     public record Screen(Page page, @Nullable View view, List<Component> body, List<Button> buttons, Button exit,
                          Component title, List<Input> inputs) {
@@ -186,7 +191,7 @@ public final class WaypointDialogs<P> {
             Field field = input.field();
             if (field == Field.SEARCH && action != Action.SEARCH) continue;
             String value = submitted.get(field);
-            if (value == null || value.length() > field.limit()) return;
+            if (value == null || value.length() > input.limit()) return;
             if (field == Field.GLOBAL && !value.equals("true") && !value.equals("false")) return;
             values.put(field, value);
         }

@@ -654,6 +654,19 @@ class CoreWaypointCommandPrivateTest {
         }
     }
 
+    @Test void existingLongIdentifiersSurviveFormSwitches() throws Exception {
+        String name = "Base" + "a".repeat(253);
+        run("private add overworld Homes position " + name + " B red 0 false");
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        assertEquals(name, fields().get(Field.ID));
+        submit(Action.ADVANCED, Map.of());
+        assertTrue(fields().containsKey(Field.COLOR));
+        escape(Map.of());
+        submit(Action.SAVE, Map.of(Field.X, "42"));
+        assertEquals(42, waypoint(alice, name).x());
+    }
+
     @Test void listEditorRenamesAndRemovesOnlyEmptyLists() throws Exception {
         run("ui");
         click(Action.PRIVATE);

@@ -43,7 +43,7 @@ final class PaperDialogs implements Listener {
             Component label = render(player, field.label());
             if (field == Field.GLOBAL) return DialogInput.bool(field.key(), label,
                     Boolean.parseBoolean(input.initial()), "true", "false");
-            var builder = DialogInput.text(field.key(), label).initial(input.initial()).maxLength(field.limit());
+            var builder = DialogInput.text(field.key(), label).initial(input.initial()).maxLength(input.limit());
             if (field == Field.DESCRIPTION) builder.multiline(TextDialogInput.MultilineOptions.create(null, 60));
             return builder.build();
         }).toList();

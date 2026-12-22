@@ -34,6 +34,20 @@ class WaypointDraftTest {
         assertEquals(ICON, assertThrows(WaypointDraft.Invalid.class, () -> fixed.value(icon -> false)).field());
     }
 
+    @Test void unrelatedEditsPreserveUnavailableIcons() {
+        var original = WaypointDraft.waypoint(base).merge(Map.of(ICON, "missing:item")).value(icon -> true);
+        var draft = WaypointDraft.waypoint(original).merge(Map.of(X, "42"));
+        assertEquals(original.icon(), draft.value(icon -> false).icon());
+        assertThrows(WaypointDraft.Invalid.class, () -> draft.merge(Map.of(ICON, "missing:other")).value(icon -> false));
+    }
+
+    @Test void malformedHexColorsAreNotTruncated() {
+        for (String color : List.of("#123456garbage", "123456FF", "#+12345")) {
+            var draft = WaypointDraft.waypoint(base).merge(Map.of(COLOR, color));
+            assertThrows(WaypointDraft.Invalid.class, () -> draft.value(icon -> true));
+        }
+    }
+
     @Test void invalidValuesLeadBackToTheirOwnField() {
         for (var entry : Map.of(COLOR, "not a color", KEYWORDS, "abc, abc", DESCRIPTION, "{broken",
                 DISPLAY, "{broken", YAW, "NaN", GLOBAL, "yes", ICON, "Bad Icon", Z, "2147483648").entrySet()) {

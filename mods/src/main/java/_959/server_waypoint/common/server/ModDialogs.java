@@ -41,7 +41,7 @@ final class ModDialogs {
             var label = render(player, field.label());
             if (field == Field.GLOBAL) return new Input(field.key(),
                     new BooleanInput(label, Boolean.parseBoolean(input.initial()), "true", "false"));
-            return new Input(field.key(), new TextInput(200, label, true, input.initial(), field.limit(),
+            return new Input(field.key(), new TextInput(200, label, true, input.initial(), input.limit(),
                     field == Field.DESCRIPTION
                             ? Optional.of(new TextInput.MultilineOptions(Optional.empty(), Optional.of(60)))
                             : Optional.empty()));

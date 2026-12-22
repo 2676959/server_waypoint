@@ -130,7 +130,7 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         } catch (IllegalArgumentException malformed) {
             throw new Invalid(ICON, "wp.error.icon", text(raw));
         }
-        if (!registered.test(id)) throw new Invalid(ICON, "wp.error.icon", text(raw));
+        if (!get(ICON).equals(opening.get(ICON)) && !registered.test(id)) throw new Invalid(ICON, "wp.error.icon", text(raw));
         return id;
     }
 
@@ -143,7 +143,8 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         String display = displayName();
         WaypointPos pos = new WaypointPos(number(X), number(Y), number(Z));
         String color = get(COLOR).strip();
-        int rgb = ColorUtils.colorNameOrHexCodeToRgb(color, color.startsWith("#"));
+        int rgb = color.matches("#?[0-9a-fA-F]{6}")
+                ? ColorUtils.hexCodeToRgb(color, color.startsWith("#")) : ColorUtils.colorNameToRgb(color);
         if (rgb < 0) throw new Invalid(COLOR, "wp.error.color", text(color));
         NamespacedId icon = icon(registered);
         int yaw = number(YAW);
