@@ -467,6 +467,7 @@
   "wp.error.navigation.target": "יעד הניווט כבר לא קיים.",
   "wp.error.navigation.no_methods": "בחרו לפחות שיטת ניווט אחת.",
   "wp.error.navigation.method": "{0} אינו זמין כרגע.",
+    "wp.error.teleport.failed": "השיגור נכשל.",
   "wp.error.navigation.failed": "הניווט אינו זמין כרגע.",
   "wp.text_display.title": "תצוגת טקסט",
   "wp.text_display.subtitle": "היסטים מהמיקום ברירת המחדל",

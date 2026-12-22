@@ -468,6 +468,7 @@
   "wp.error.navigation.target": "导航目标已不存在。",
   "wp.error.navigation.no_methods": "请至少选择一种导航方式。",
   "wp.error.navigation.method": "{0}现在不可用。",
+    "wp.error.teleport.failed": "传送失败。",
   "wp.error.navigation.failed": "导航现在不可用。",
   "wp.text_display.title": "文本展示",
   "wp.text_display.subtitle": "相对默认位置的偏移",

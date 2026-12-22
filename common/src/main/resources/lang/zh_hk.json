@@ -467,6 +467,7 @@
   "wp.error.navigation.target": "導航目標已不存在。",
   "wp.error.navigation.no_methods": "請至少選擇一種導航方式。",
   "wp.error.navigation.method": "{0}現在無法使用。",
+    "wp.error.teleport.failed": "傳送失敗。",
   "wp.error.navigation.failed": "導航現在無法使用。",
   "wp.text_display.title": "文字展示",
   "wp.text_display.subtitle": "相對預設位置的偏移",

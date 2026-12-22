@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import _959.server_waypoint.navigation.*;
 import com.google.gson.Gson;
 
@@ -68,6 +69,7 @@ class CoreWaypointCommandPrivateTest {
     private CommandDispatcher<TestSource> dispatcher;
     private NavigationService<Object> navigation;
     private int teleports;
+    private CompletableFuture<Boolean> arrival = CompletableFuture.completedFuture(true);
     private WaypointPos destination;
     private int heading;
     private String arrivalDimension;
@@ -148,7 +150,7 @@ class CoreWaypointCommandPrivateTest {
                 arrivalDimension = dimension;
                 destination = pos;
                 heading = yaw;
-                return java.util.concurrent.CompletableFuture.completedFuture(true);
+                return arrival;
             }
             @Override protected void executeByServer(TestSource s, Runnable task) {
                 if (queue) queued.add(task); else task.run();
@@ -535,6 +537,25 @@ class CoreWaypointCommandPrivateTest {
         clickLabel("\" \"");
         assertTrue(body().contains(" / \"\""));
         assertTrue(body().contains("\" \""));
+    }
+
+    @Test void feedbackWaitsForTheActualTeleportResult() throws Exception {
+        add();
+        grants.put("server_waypoint.command.private.tp", true);
+        for (int result = 0; result < 3; result++) {
+            messages.clear();
+            arrival = new CompletableFuture<>();
+            openBase(Action.PRIVATE);
+            click(Action.TELEPORT);
+            assertTrue(messages.isEmpty());
+            if (result == 0) arrival.complete(false);
+            if (result == 1) arrival.completeExceptionally(new IllegalStateException("cancelled"));
+            if (result == 2) arrival.complete(true);
+            assertEquals(1, messages.size());
+            String feedback = ChatAssert.render(messages.get(0));
+            assertEquals(result == 2, feedback.contains("Teleported"));
+            assertEquals(result != 2, feedback.contains("Teleport failed"));
+        }
     }
 
     @Test void remoteRequiresCatalogAndListGrantAndExplainsStalenessOnlyToTravelers() throws Exception {

@@ -468,6 +468,7 @@
   "wp.error.navigation.target": "The navigation target no longer exists.",
   "wp.error.navigation.no_methods": "Choose at least one navigation method.",
   "wp.error.navigation.method": "{0} isn''t available right now.",
+    "wp.error.teleport.failed": "Teleport failed.",
   "wp.error.navigation.failed": "Navigation isn''t available right now.",
   "wp.text_display.title": "Text display",
   "wp.text_display.subtitle": "offsets from the default placement",

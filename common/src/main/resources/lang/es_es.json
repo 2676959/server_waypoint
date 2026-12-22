@@ -467,6 +467,7 @@
   "wp.error.navigation.target": "El destino de la navegación ya no existe.",
   "wp.error.navigation.no_methods": "Elige al menos un método de navegación.",
   "wp.error.navigation.method": "{0} no está disponible ahora.",
+    "wp.error.teleport.failed": "No se pudo completar la teletransportación.",
   "wp.error.navigation.failed": "La navegación no está disponible ahora.",
   "wp.text_display.title": "Texto flotante",
   "wp.text_display.subtitle": "desplazamientos desde la posición por defecto",

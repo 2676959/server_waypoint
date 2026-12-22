@@ -2090,18 +2090,23 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         String listName = list.name();
         String name = waypoint.name();
         PlayerActionLog.Context actor = actor(source);
+        CompletionStage<Boolean> arrival;
         try {
-            teleportPlayer(source, player, dimensionArgument, waypoint.pos(), waypoint.yaw())
-                    .whenComplete((success, error) -> PlayerActionLog.log(actor, "tp",
-                            error == null && Boolean.TRUE.equals(success) ? "success" : "failed",
-                            "dimension", dimension, "list", listName, "waypoint", name));
+            arrival = teleportPlayer(source, player, dimensionArgument, waypoint.pos(), waypoint.yaw());
         } catch (RuntimeException exception) {
             PlayerActionLog.log(actor, "tp", "failed", "dimension", dimension, "list", listName, "waypoint", name);
             throw exception;
         }
-        sendPlayerMessage(player, Results.teleported(
+        // Build the scoped message on the player's thread. Paper can finish the teleport later.
+        Component confirmation = Results.teleported(
                 DimensionStyle.local(recipientViewer(player), getDimensionTypes(source)),
-                playerName(player, getPlayerDisplayName(player)), dimension, list, waypoint));
+                playerName(player, getPlayerDisplayName(player)), dimension, list, waypoint);
+        afterPersistence(() -> arrival.whenComplete((success, error) -> {
+            boolean arrived = error == null && Boolean.TRUE.equals(success);
+            PlayerActionLog.log(actor, "tp", arrived ? "success" : "failed",
+                    "dimension", dimension, "list", listName, "waypoint", name);
+            sender.sendPlayerMessage(player, arrived ? confirmation : Errors.of("wp.error.teleport.failed"));
+        }));
     }
 
     private void executeNavigate(
