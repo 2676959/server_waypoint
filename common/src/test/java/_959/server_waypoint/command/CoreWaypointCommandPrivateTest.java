@@ -21,6 +21,7 @@ import _959.server_waypoint.crossserver.protocol.ProtocolLimits;
 import _959.server_waypoint.crossserver.transport.TcpChannel;
 import _959.server_waypoint.crossserver.transport.TransportMode;
 import _959.server_waypoint.dialog.WaypointDialogs;
+import _959.server_waypoint.dialog.WaypointDraft.Field;
 import _959.server_waypoint.dialog.WaypointDialogs.Action;
 import _959.server_waypoint.text.chat.ChatAssert;
 import _959.server_waypoint.core.WaypointServerCore;
@@ -170,8 +171,12 @@ class CoreWaypointCommandPrivateTest {
                 .findFirst().orElseThrow().id();
     }
 
+    private void reply(Object player, String id, String search) {
+        dialogs.respond(player, id, search == null ? Map.of() : Map.of(Field.SEARCH, search));
+    }
+
     private void click(Action action) {
-        dialogs.respond(executor, id(action), null);
+        reply(executor, id(action), null);
     }
 
     private String body() {
@@ -200,7 +205,7 @@ class CoreWaypointCommandPrivateTest {
         run("ui");
         assertEquals(List.of(Action.SHARED), choices());
         var original = screens.get(bob);
-        dialogs.respond(bob, select, null);
+        reply(bob, select, null);
         assertSame(original, screens.get(bob));
         executor = alice;
         grantOnly("add");
@@ -224,13 +229,13 @@ class CoreWaypointCommandPrivateTest {
         assertEquals(List.of(Action.BROWSE, Action.SEARCH, Action.BACK), choices());
         String search = id(Action.SEARCH);
         grantOnly("edit");
-        dialogs.respond(alice, search, "Secret");
+        reply(alice, search, "Secret");
         assertEquals(List.of(Action.BACK), choices());
         assertFalse(screens.get(alice).searchable());
         grantOnly("list");
         var current = screens.get(alice);
-        dialogs.respond(alice, old, null);
-        dialogs.respond(alice, search, "Secret");
+        reply(alice, old, null);
+        reply(alice, search, "Secret");
         assertSame(current, screens.get(alice));
         click(Action.BACK);
         grantOnly("");
@@ -244,27 +249,27 @@ class CoreWaypointCommandPrivateTest {
         run("ui");
         click(Action.SHARED);
         String submit = id(Action.SEARCH);
-        dialogs.respond(bob, submit, "wrong player");
-        dialogs.respond(alice, submit, "x".repeat(129));
-        dialogs.respond(alice, submit, null);
+        reply(bob, submit, "wrong player");
+        reply(alice, submit, "x".repeat(129));
+        reply(alice, submit, null);
         assertTrue(messages.isEmpty());
-        dialogs.respond(alice, submit, "/wp add");
-        dialogs.respond(alice, submit, "duplicate");
+        reply(alice, submit, "/wp add");
+        reply(alice, submit, "duplicate");
         assertTrue(messages.isEmpty());
         assertTrue(body().contains("Nothing matches"));
         assertTrue(body().contains("/wp add"));
         run("ui");
         click(Action.SHARED);
         submit = id(Action.SEARCH);
-        dialogs.respond(alice, screens.get(alice).exit().id(), "");
-        dialogs.respond(alice, submit, "cancelled");
+        reply(alice, screens.get(alice).exit().id(), "");
+        reply(alice, submit, "cancelled");
         run("ui");
         click(Action.SHARED);
         submit = id(Action.SEARCH);
         dialogs.disconnect(alice);
-        dialogs.respond(alice, submit, "after reconnect");
+        reply(alice, submit, "after reconnect");
         run("ui");
-        dialogs.respond(alice, submit, "previous visit");
+        reply(alice, submit, "previous visit");
         assertTrue(messages.isEmpty());
         assertEquals(0, teleports);
         assertTrue(privateUpdates.isEmpty());
@@ -286,12 +291,12 @@ class CoreWaypointCommandPrivateTest {
         messages.clear();
         run("ui");
         click(Action.PRIVATE);
-        dialogs.respond(alice, id(Action.SEARCH), "Base");
+        reply(alice, id(Action.SEARCH), "Base");
         assertTrue(labels().stream().anyMatch(label -> label.contains("Base")));
         executor = bob;
         run("ui");
         click(Action.PRIVATE);
-        dialogs.respond(bob, id(Action.SEARCH), "Base");
+        reply(bob, id(Action.SEARCH), "Base");
         assertTrue(body().contains("Nothing matches"));
         assertFalse(labels().stream().anyMatch(label -> label.contains("Base")));
         assertNull(waypoint(bob, "Base"));
@@ -301,7 +306,7 @@ class CoreWaypointCommandPrivateTest {
         var button = screens.get(executor).buttons().stream()
                 .filter(candidate -> ChatAssert.render(candidate.label()).equals(label))
                 .findFirst().orElseThrow(() -> new AssertionError(labels()));
-        dialogs.respond(executor, button.id(), null);
+        reply(executor, button.id(), null);
     }
 
     @Test void nativeBrowserPreservesSearchSortAndPageAcrossDetailsAndPickers() throws Exception {
@@ -317,7 +322,7 @@ class CoreWaypointCommandPrivateTest {
         if (!labels().contains("Homes (2)")) click(Action.NEXT);
         var lists = labels();
         clickLabel("Homes (2)");
-        dialogs.respond(alice, id(Action.SEARCH), "home");
+        reply(alice, id(Action.SEARCH), "home");
         click(Action.SORT);
         assertTrue(labels().containsAll(List.of("Nearest first", "Farthest first", "By hue", "Hue reversed")));
         clickLabel("A to Z");
@@ -342,7 +347,7 @@ class CoreWaypointCommandPrivateTest {
         assertEquals(second, labels());
         click(Action.PREVIOUS);
         assertEquals("Arena", labels().get(0));
-        dialogs.respond(alice, id(Action.SEARCH), "unmatched");
+        reply(alice, id(Action.SEARCH), "unmatched");
         assertTrue(body().contains("Nothing matches"));
         assertFalse(choices().contains(Action.DETAILS));
         click(Action.CLEAR);
@@ -365,29 +370,29 @@ class CoreWaypointCommandPrivateTest {
         add();
         run("ui");
         click(Action.PRIVATE);
-        dialogs.respond(alice, id(Action.SEARCH), "Base");
+        reply(alice, id(Action.SEARCH), "Base");
         String details = id(Action.DETAILS);
         executor = bob;
         run("ui");
         click(Action.PRIVATE);
         click(Action.BROWSE);
         var other = screens.get(bob);
-        dialogs.respond(bob, details, null);
+        reply(bob, details, null);
         assertSame(other, screens.get(bob));
         executor = alice;
         grantOnly("add");
-        dialogs.respond(alice, details, null);
+        reply(alice, details, null);
         assertEquals(List.of(Action.ADD, Action.NEW_LIST, Action.BACK), choices());
         assertFalse(body().contains("Base"));
         grantOnly("list");
-        dialogs.respond(alice, details, null);
+        reply(alice, details, null);
         assertFalse(body().contains("Base"));
     }
 
     private void openBase(Action collection) throws Exception {
         run("ui");
         click(collection);
-        dialogs.respond(executor, id(Action.SEARCH), "Base");
+        reply(executor, id(Action.SEARCH), "Base");
         click(Action.DETAILS);
     }
 
@@ -443,8 +448,8 @@ class CoreWaypointCommandPrivateTest {
         click(Action.DETAILS);
         assertTrue(body().contains("11, 70, 40"));
         String travel = id(Action.TELEPORT);
-        dialogs.respond(alice, travel, null);
-        dialogs.respond(alice, travel, null);
+        reply(alice, travel, null);
+        reply(alice, travel, null);
         assertEquals(1, teleports);
         assertEquals("end", arrivalDimension);
         assertEquals(new WaypointPos(11, 70, 40), destination);
@@ -457,15 +462,15 @@ class CoreWaypointCommandPrivateTest {
         openBase(Action.PRIVATE);
         String teleport = screens.get(alice).buttons().stream()
                 .filter(button -> ChatAssert.render(button.label()).equals("Teleport")).findFirst().orElseThrow().id();
-        dialogs.respond(bob, teleport, null);
+        reply(bob, teleport, null);
         grants.put("server_waypoint.command.private.tp", false);
-        dialogs.respond(alice, teleport, null);
+        reply(alice, teleport, null);
         assertFalse(labels().contains("Teleport"));
         grants.put("server_waypoint.command.private.navigate", false);
         clickLabel("Navigate");
         assertEquals(List.of(Action.BACK), choices());
         grants.put("server_waypoint.command.private.tp", true);
-        dialogs.respond(alice, teleport, null);
+        reply(alice, teleport, null);
         openBase(Action.PRIVATE);
         grantOnly("tp");
         clickLabel("Teleport");
@@ -491,7 +496,7 @@ class CoreWaypointCommandPrivateTest {
                 new SimpleWaypoint("Missing", "M", source.position(), 0, 0, false))));
         run("ui");
         click(Action.SHARED);
-        dialogs.respond(alice, id(Action.SEARCH), "Missing");
+        reply(alice, id(Action.SEARCH), "Missing");
         click(Action.DETAILS);
         assertEquals(List.of(Action.BACK), choices());
         assertTrue(body().contains("Not loaded"));

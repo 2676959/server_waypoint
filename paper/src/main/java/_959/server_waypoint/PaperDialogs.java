@@ -2,6 +2,7 @@
 package _959.server_waypoint;
 
 import _959.server_waypoint.dialog.WaypointDialogs;
+import _959.server_waypoint.dialog.WaypointDraft.Field;
 import _959.server_waypoint.server.command.WaypointCommand;
 import io.papermc.paper.connection.PlayerGameConnection;
 import io.papermc.paper.dialog.Dialog;
@@ -11,6 +12,7 @@ import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -21,6 +23,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import java.util.EnumMap;
 import java.util.List;
 
 final class PaperDialogs implements Listener {
@@ -35,10 +38,15 @@ final class PaperDialogs implements Listener {
     }
 
     private static void show(Player player, WaypointDialogs.Screen screen) {
-        List<DialogInput> inputs = screen.searchable() ? List.of(DialogInput.text(WaypointDialogs.SEARCH,
-                render(player, Component.translatable("wp.search"))).initial(screen.search())
-                .maxLength(WaypointDialogs.SEARCH_LIMIT).build())
-                : List.of();
+        List<DialogInput> inputs = screen.inputs().stream().<DialogInput>map(input -> {
+            Field field = input.field();
+            Component label = render(player, field.label());
+            if (field == Field.GLOBAL) return DialogInput.bool(field.key(), label,
+                    Boolean.parseBoolean(input.initial()), "true", "false");
+            var builder = DialogInput.text(field.key(), label).initial(input.initial()).maxLength(field.limit());
+            if (field == Field.DESCRIPTION) builder.multiline(TextDialogInput.MultilineOptions.create(null, 60));
+            return builder.build();
+        }).toList();
         var body = screen.body().stream().map(line -> DialogBody.plainMessage(render(player, line), 240)).toList();
         var base = DialogBase.builder(render(player, screen.title())).pause(false).canCloseWithEscape(true)
                 .body(body).inputs(inputs).build();
@@ -64,8 +72,12 @@ final class PaperDialogs implements Listener {
         var response = event.getDialogResponseView();
         if (response == null) return;
         Player player = connection.getPlayer();
-        String search = response.getText(WaypointDialogs.SEARCH);
-        scheduler.execute(player, () -> sessions.respond(player, id.value(), search));
+        var fields = new EnumMap<Field, String>(Field.class);
+        for (Field field : Field.values()) {
+            Object value = field == Field.GLOBAL ? response.getBoolean(field.key()) : response.getText(field.key());
+            if (value != null) fields.put(field, value.toString());
+        }
+        scheduler.execute(player, () -> sessions.respond(player, id.value(), fields));
     }
 
     @EventHandler

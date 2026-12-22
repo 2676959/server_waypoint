@@ -67,11 +67,15 @@ public class TranslationFilesTest {
         for (String language : LOCALES) {
             Locale locale = Locale.forLanguageTag(language.replace('_', '-'));
             var translations = load(language);
-            for (String name : List.of("open", "title", "shared", "close", "remote_stale", "target_changed", "private_command")) {
+            for (String name : List.of("open", "title", "shared", "close", "remote_stale", "target_changed", "private_command",
+                    "advanced", "save", "cancel", "discard", "keep", "unsaved", "conflict", "back_list", "edit_list",
+                    "edit_waypoint", "choose_list", "next", "yaw", "saved", "removed")) {
                 String key = "wp.dialog." + name;
                 String rendered = ChatAssert.render(Component.translatable(key), locale);
                 assertEquals(translations.get(key), rendered, language + " " + key);
             }
+            assertTrue(ChatAssert.render(Component.translatable("wp.dialog.confirm_remove", Component.text("Base")),
+                    locale).contains("Base"));
         }
     }
 

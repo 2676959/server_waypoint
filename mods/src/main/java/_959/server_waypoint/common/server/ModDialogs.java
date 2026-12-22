@@ -18,7 +18,9 @@ import net.minecraft.server.dialog.MultiActionDialog;
 import net.minecraft.server.dialog.action.CustomAll;
 import net.minecraft.server.dialog.body.DialogBody;
 import net.minecraft.server.dialog.body.PlainMessage;
+import net.minecraft.server.dialog.input.BooleanInput;
 import net.minecraft.server.dialog.input.TextInput;
+import _959.server_waypoint.dialog.WaypointDraft.Field;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.List;
@@ -32,10 +34,16 @@ final class ModDialogs {
     }
 
     static void show(ServerPlayer player, WaypointDialogs.Screen screen) {
-        List<Input> inputs = screen.searchable() ? List.of(new Input(WaypointDialogs.SEARCH, new TextInput(200,
-                render(player, Component.translatable("wp.search")), true, screen.search(),
-                WaypointDialogs.SEARCH_LIMIT, Optional.empty())))
-                : List.of();
+        List<Input> inputs = screen.inputs().stream().map(input -> {
+            Field field = input.field();
+            var label = render(player, field.label());
+            if (field == Field.GLOBAL) return new Input(field.key(),
+                    new BooleanInput(label, Boolean.parseBoolean(input.initial()), "true", "false"));
+            return new Input(field.key(), new TextInput(200, label, true, input.initial(), field.limit(),
+                    field == Field.DESCRIPTION
+                            ? Optional.of(new TextInput.MultilineOptions(Optional.empty(), Optional.of(60)))
+                            : Optional.empty()));
+        }).toList();
         List<DialogBody> body = screen.body().stream().<DialogBody>map(line ->
                 new PlainMessage(render(player, line), 240)).toList();
         var base = new CommonDialogData(render(player, screen.title()), Optional.empty(), true, false,

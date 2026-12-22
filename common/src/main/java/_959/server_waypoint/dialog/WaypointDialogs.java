@@ -1,10 +1,12 @@
 package _959.server_waypoint.dialog;
 
 import _959.server_waypoint.dialog.WaypointBrowser.View;
+import _959.server_waypoint.dialog.WaypointDraft.Field;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,8 +19,6 @@ import static net.kyori.adventure.text.Component.translatable;
 /** Native dialog state belongs to the server. A click carries only an opaque button ID and the form input. */
 public final class WaypointDialogs<P> {
     public static final String PREFIX = "dialog/";
-    public static final String SEARCH = "search";
-    public static final int SEARCH_LIMIT = 128;
 
     public enum Page {
         PICKER("wp.dialog.title"), SHARED("wp.dialog.shared"), PRIVATE("wp.menu.private"), REMOTE("wp.menu.remote");
@@ -94,13 +94,14 @@ public final class WaypointDialogs<P> {
         }
     }
 
-    public record Screen(Page page, @Nullable View view, List<Component> body, List<Button> buttons, Button exit) {
-        Screen(Page page, @Nullable View view, List<Component> body, List<Button> buttons) {
-            this(page, view, List.copyOf(body), List.copyOf(buttons), new Button(Action.CLOSE));
-        }
+    public record Input(Field field, String initial) {}
 
-        public Component title() {
-            return translatable(page.title);
+    public record Screen(Page page, @Nullable View view, List<Component> body, List<Button> buttons, Button exit,
+                         Component title, List<Input> inputs) {
+        Screen(Page page, @Nullable View view, List<Component> body, List<Button> buttons) {
+            this(page, view, List.copyOf(body), List.copyOf(buttons), new Button(Action.CLOSE), translatable(page.title),
+                    buttons.stream().anyMatch(button -> button.action == Action.SEARCH)
+                            ? List.of(new Input(Field.SEARCH, view == null ? "" : view.search())) : List.of());
         }
 
         public String search() {
@@ -112,7 +113,11 @@ public final class WaypointDialogs<P> {
         }
     }
 
-    public record Selection(Page page, Action action, String search, @Nullable View destination) {}
+    public record Selection(Page page, Action action, Map<Field, String> values, @Nullable View destination) {
+        public String search() {
+            return values.getOrDefault(Field.SEARCH, "");
+        }
+    }
 
     private final Map<UUID, Screen> active = new ConcurrentHashMap<>();
     private final Function<P, UUID> owner;
@@ -149,19 +154,24 @@ public final class WaypointDialogs<P> {
     }
 
     /** Called on the sender's owning thread. Consume exactly the screen that issued the button. */
-    public void respond(P player, String id, @Nullable String search) {
+    public void respond(P player, String id, Map<Field, String> submitted) {
         UUID key = owner.apply(player);
         Screen screen = active.get(key);
         if (screen == null) return;
-        if (screen.exit().id().equals(id)) {
-            active.remove(key, screen);
-            return;
-        }
-        Button button = screen.buttons().stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
+        Button button = screen.exit().id().equals(id) ? screen.exit()
+                : screen.buttons().stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
         if (button == null) return;
         Action action = button.action();
-        if (action == Action.SEARCH && (search == null || search.length() > SEARCH_LIMIT)) return;
-        if (!active.remove(key, screen)) return;
+        var values = new EnumMap<Field, String>(Field.class);
+        for (Input input : screen.inputs()) {
+            Field field = input.field();
+            if (field == Field.SEARCH && action != Action.SEARCH) continue;
+            String value = submitted.get(field);
+            if (value == null || value.length() > field.limit()) return;
+            if (field == Field.GLOBAL && !value.equals("true") && !value.equals("false")) return;
+            values.put(field, value);
+        }
+        if (!active.remove(key, screen) || action == Action.CLOSE) return;
 
         Access access = permissions.apply(player);
         Page page = screen.page();
@@ -171,7 +181,7 @@ public final class WaypointDialogs<P> {
             if (!access.choices(page).contains(Action.BROWSE) || button.destination() == null) {
                 display(player, page, access);
             } else {
-                execute.accept(player, new Selection(page, action, action == Action.SEARCH ? search : "", button.destination()));
+                execute.accept(player, new Selection(page, action, Map.copyOf(values), button.destination()));
             }
         } else if (!access.choices(page).contains(action)) {
             display(player, page, access);
@@ -181,7 +191,7 @@ public final class WaypointDialogs<P> {
                 case PRIVATE -> display(player, Page.PRIVATE, access);
                 case REMOTE -> display(player, Page.REMOTE, access);
                 case BACK -> display(player, Page.PICKER, access);
-                default -> execute.accept(player, new Selection(page, action, action == Action.SEARCH ? search : "", null));
+                default -> execute.accept(player, new Selection(page, action, Map.copyOf(values), null));
             }
         }
     }
