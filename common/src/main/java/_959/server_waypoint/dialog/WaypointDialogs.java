@@ -1,5 +1,6 @@
 package _959.server_waypoint.dialog;
 
+import _959.server_waypoint.dialog.WaypointBrowser.View;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,6 +33,8 @@ public final class WaypointDialogs<P> {
     public enum Action {
         SHARED(Page.SHARED.title), PRIVATE(Page.PRIVATE.title), REMOTE(Page.REMOTE.title),
         BROWSE("wp.menu.browse"), SEARCH("wp.search"), ADD("wp.add.waypoint"), NEW_LIST("wp.new_list"),
+        DIMENSION("wp.dimensions.title"), LIST("wp.menu.list"), ALL("wp.all"), DETAILS("wp.help.topic.details"),
+        PREVIOUS("wp.page.previous"), NEXT("wp.page.next"), SORT("wp.sort"), CLEAR("wp.search.clear_search"),
         SERVERS("wp.remote.choose"), BACK("wp.action.back"), CLOSE("wp.dialog.close");
 
         private final String label;
@@ -76,19 +79,31 @@ public final class WaypointDialogs<P> {
         }
     }
 
-    public record Button(String id, Action action) {
-        private Button(Action action) {
-            this(PREFIX + UUID.randomUUID(), action);
+    public record Button(String id, Action action, Component label, @Nullable View destination) {
+        Button(Action action, Component label, @Nullable View destination) {
+            this(PREFIX + UUID.randomUUID(), action, label, destination);
         }
 
-        public Component label() {
-            return translatable(action.label);
+        Button(Action action, @Nullable View destination) {
+            this(action, translatable(action.label), destination);
+        }
+
+        private Button(Action action) {
+            this(action, null);
         }
     }
 
-    public record Screen(Page page, List<Component> body, List<Button> buttons, Button exit) {
+    public record Screen(Page page, @Nullable View view, List<Component> body, List<Button> buttons, Button exit) {
+        Screen(Page page, @Nullable View view, List<Component> body, List<Button> buttons) {
+            this(page, view, List.copyOf(body), List.copyOf(buttons), new Button(Action.CLOSE));
+        }
+
         public Component title() {
             return translatable(page.title);
+        }
+
+        public String search() {
+            return view == null ? "" : view.search();
         }
 
         public boolean searchable() {
@@ -96,7 +111,7 @@ public final class WaypointDialogs<P> {
         }
     }
 
-    public record Selection(Page page, Action action, String search) {}
+    public record Selection(Page page, Action action, String search, @Nullable View destination) {}
 
     private final Map<UUID, Screen> active = new ConcurrentHashMap<>();
     private final Function<P, UUID> owner;
@@ -124,8 +139,10 @@ public final class WaypointDialogs<P> {
         if (page == Page.PRIVATE && !access.privateList() && !access.privateAdd()) {
             body.add(translatable("wp.dialog.private_command"));
         }
-        Screen screen = new Screen(page, List.copyOf(body), access.choices(page).stream().map(Button::new).toList(),
-                new Button(Action.CLOSE));
+        display(player, new Screen(page, null, body, access.choices(page).stream().map(Button::new).toList()));
+    }
+
+    public void display(P player, Screen screen) {
         active.put(owner.apply(player), screen);
         show.accept(player, screen);
     }
@@ -149,6 +166,12 @@ public final class WaypointDialogs<P> {
         Page page = screen.page();
         if (!access.allows(page)) {
             display(player, Page.PICKER, access);
+        } else if (screen.view() != null) {
+            if (!access.choices(page).contains(Action.BROWSE) || button.destination() == null) {
+                display(player, page, access);
+            } else {
+                execute.accept(player, new Selection(page, action, action == Action.SEARCH ? search : "", button.destination()));
+            }
         } else if (!access.choices(page).contains(action)) {
             display(player, page, access);
         } else {
@@ -157,7 +180,7 @@ public final class WaypointDialogs<P> {
                 case PRIVATE -> display(player, Page.PRIVATE, access);
                 case REMOTE -> display(player, Page.REMOTE, access);
                 case BACK -> display(player, Page.PICKER, access);
-                default -> execute.accept(player, new Selection(page, action, action == Action.SEARCH ? search : ""));
+                default -> execute.accept(player, new Selection(page, action, action == Action.SEARCH ? search : "", null));
             }
         }
     }

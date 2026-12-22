@@ -33,7 +33,8 @@ final class ModDialogs {
 
     static void show(ServerPlayer player, WaypointDialogs.Screen screen) {
         List<Input> inputs = screen.searchable() ? List.of(new Input(WaypointDialogs.SEARCH, new TextInput(200,
-                render(player, Component.translatable("wp.search")), true, "", WaypointDialogs.SEARCH_LIMIT, Optional.empty())))
+                render(player, Component.translatable("wp.search")), true, screen.search(),
+                WaypointDialogs.SEARCH_LIMIT, Optional.empty())))
                 : List.of();
         List<DialogBody> body = screen.body().stream().<DialogBody>map(line ->
                 new PlainMessage(render(player, line), 240)).toList();

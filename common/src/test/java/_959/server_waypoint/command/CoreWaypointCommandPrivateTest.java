@@ -163,6 +163,14 @@ class CoreWaypointCommandPrivateTest {
         dialogs.respond(executor, id(action), null);
     }
 
+    private String body() {
+        return screens.get(executor).body().stream().map(ChatAssert::render).toList().toString();
+    }
+
+    private List<String> labels() {
+        return screens.get(executor).buttons().stream().map(button -> ChatAssert.render(button.label())).toList();
+    }
+
     private void grantOnly(String grant) {
         for (String action : List.of("list", "add", "edit", "remove", "navigate", "tp")) {
             grants.put("server_waypoint.command.private." + action, action.equals(grant));
@@ -231,8 +239,9 @@ class CoreWaypointCommandPrivateTest {
         assertTrue(messages.isEmpty());
         dialogs.respond(alice, submit, "/wp add");
         dialogs.respond(alice, submit, "duplicate");
-        assertEquals(1, messages.size());
-        assertTrue(ChatAssert.lines(messages.get(0)).toString().contains("/wp add"));
+        assertTrue(messages.isEmpty());
+        assertTrue(body().contains("Nothing matches"));
+        assertTrue(body().contains("/wp add"));
         run("ui");
         click(Action.SHARED);
         submit = id(Action.SEARCH);
@@ -245,7 +254,7 @@ class CoreWaypointCommandPrivateTest {
         dialogs.respond(alice, submit, "after reconnect");
         run("ui");
         dialogs.respond(alice, submit, "previous visit");
-        assertEquals(1, messages.size());
+        assertTrue(messages.isEmpty());
         assertEquals(0, teleports);
         assertTrue(privateUpdates.isEmpty());
     }
@@ -267,13 +276,101 @@ class CoreWaypointCommandPrivateTest {
         run("ui");
         click(Action.PRIVATE);
         dialogs.respond(alice, id(Action.SEARCH), "Base");
-        assertTrue(clicks(messages.get(0)).stream().anyMatch(link -> link.startsWith("/wp private details")));
+        assertTrue(labels().stream().anyMatch(label -> label.contains("Base")));
         executor = bob;
         run("ui");
         click(Action.PRIVATE);
         dialogs.respond(bob, id(Action.SEARCH), "Base");
-        assertTrue(ChatAssert.render(messages.get(1)).contains("Nothing matches"));
+        assertTrue(body().contains("Nothing matches"));
+        assertFalse(labels().stream().anyMatch(label -> label.contains("Base")));
         assertNull(waypoint(bob, "Base"));
+    }
+
+    private void clickLabel(String label) {
+        var button = screens.get(executor).buttons().stream()
+                .filter(candidate -> ChatAssert.render(candidate.label()).equals(label))
+                .findFirst().orElseThrow(() -> new AssertionError(labels()));
+        dialogs.respond(executor, button.id(), null);
+    }
+
+    @Test void nativeBrowserPreservesSearchSortAndPageAcrossDetailsAndPickers() throws Exception {
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"defaultPageLimit\":1}", Config.class);
+        add();
+        run("private add overworld Homes position Arena A red 0 false \"home\" \"Arena gate\"");
+        run("private add overworld Empty");
+        messages.clear();
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.BROWSE);
+        click(Action.DIMENSION);
+        if (!labels().contains("Homes (2)")) click(Action.NEXT);
+        var lists = labels();
+        clickLabel("Homes (2)");
+        dialogs.respond(alice, id(Action.SEARCH), "home");
+        click(Action.SORT);
+        assertTrue(labels().containsAll(List.of("Nearest first", "Farthest first", "By hue", "Hue reversed")));
+        clickLabel("A to Z");
+        assertEquals("Arena", labels().get(0));
+        assertTrue(body().contains("Page 1 of 2"));
+        click(Action.NEXT);
+        var second = labels();
+        assertEquals("Base", second.get(0));
+        assertFalse(choices().contains(Action.NEXT));
+        click(Action.DETAILS);
+        assertTrue(body().contains("10, 64, 20"));
+        assertTrue(body().contains("My home"));
+        assertTrue(body().contains("FFAA00"));
+        click(Action.BACK);
+        assertEquals(second, labels());
+        assertTrue(body().contains("Page 2 of 2"));
+        assertTrue(body().contains("A to Z"));
+        assertTrue(body().contains("home"));
+        assertEquals("home", screens.get(alice).search());
+        click(Action.SORT);
+        click(Action.BACK);
+        assertEquals(second, labels());
+        click(Action.PREVIOUS);
+        assertEquals("Arena", labels().get(0));
+        dialogs.respond(alice, id(Action.SEARCH), "unmatched");
+        assertTrue(body().contains("Nothing matches"));
+        assertFalse(choices().contains(Action.DETAILS));
+        click(Action.CLEAR);
+        assertEquals("Arena", labels().get(0));
+        click(Action.BACK);
+        assertEquals(lists, labels());
+        click(choices().contains(Action.NEXT) ? Action.NEXT : Action.PREVIOUS);
+        clickLabel("Empty (0)");
+        assertTrue(body().contains("No waypoints yet"));
+        assertFalse(choices().contains(Action.DETAILS));
+        click(Action.BACK);
+        click(Action.BACK);
+        click(Action.BACK);
+        assertEquals(WaypointDialogs.Page.PRIVATE, screens.get(alice).page());
+        assertNull(screens.get(alice).view());
+        assertTrue(messages.isEmpty());
+    }
+
+    @Test void oldAndForeignResultButtonsCannotReadPrivateDetails() throws Exception {
+        add();
+        run("ui");
+        click(Action.PRIVATE);
+        dialogs.respond(alice, id(Action.SEARCH), "Base");
+        String details = id(Action.DETAILS);
+        executor = bob;
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.BROWSE);
+        var other = screens.get(bob);
+        dialogs.respond(bob, details, null);
+        assertSame(other, screens.get(bob));
+        executor = alice;
+        grantOnly("add");
+        dialogs.respond(alice, details, null);
+        assertEquals(List.of(Action.ADD, Action.NEW_LIST, Action.BACK), choices());
+        assertFalse(body().contains("Base"));
+        grantOnly("list");
+        dialogs.respond(alice, details, null);
+        assertFalse(body().contains("Base"));
     }
 
     @Test void remoteRequiresCatalogAndListGrantAndExplainsStalenessOnlyToTravelers() throws Exception {

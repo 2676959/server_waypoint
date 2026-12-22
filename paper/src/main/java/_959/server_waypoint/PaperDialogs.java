@@ -36,7 +36,8 @@ final class PaperDialogs implements Listener {
 
     private static void show(Player player, WaypointDialogs.Screen screen) {
         List<DialogInput> inputs = screen.searchable() ? List.of(DialogInput.text(WaypointDialogs.SEARCH,
-                render(player, Component.translatable("wp.search"))).maxLength(WaypointDialogs.SEARCH_LIMIT).build())
+                render(player, Component.translatable("wp.search"))).initial(screen.search())
+                .maxLength(WaypointDialogs.SEARCH_LIMIT).build())
                 : List.of();
         var body = screen.body().stream().map(line -> DialogBody.plainMessage(render(player, line), 240)).toList();
         var base = DialogBase.builder(render(player, screen.title())).pause(false).canCloseWithEscape(true)

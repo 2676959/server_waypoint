@@ -73,6 +73,7 @@ import _959.server_waypoint.text.feedback.HelpTopics;
 import _959.server_waypoint.crossserver.RemoteCatalogState;
 import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
 import _959.server_waypoint.crossserver.catalog.RemoteCatalogQuery;
+import _959.server_waypoint.dialog.WaypointBrowser;
 import _959.server_waypoint.dialog.WaypointDialogs;
 import _959.server_waypoint.text.feedback.ListActions;
 import _959.server_waypoint.text.feedback.RemoteScreens;
@@ -864,7 +865,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                 list, add, !catalogs.isEmpty(), stale);
     }
 
-    /** Use the existing scoped chat screens until the native browser and editor take over. */
+    /** Enter the same collection scope as the matching command before resolving any dialog target. */
     private void executeDialog(S source, P player, WaypointDialogs.Selection selection) {
         if (selection.page() == WaypointDialogs.Page.REMOTE) {
             if (remoteCommand.canList(source)) {
@@ -876,13 +877,13 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         boolean create = selection.action() == WaypointDialogs.Action.ADD
                 || selection.action() == WaypointDialogs.Action.NEW_LIST;
         if (selection.page() == WaypointDialogs.Page.PRIVATE) {
-            executePrivate(source, player, create ? ADD_COMMAND : LIST_COMMAND, () -> dialogFeedback(source, selection));
+            executePrivate(source, player, create ? ADD_COMMAND : LIST_COMMAND, () -> dialogFeedback(source, player, selection));
         } else if (!create || hasAddPermission(source)) {
-            dialogFeedback(source, selection);
+            dialogFeedback(source, player, selection);
         }
     }
 
-    private int dialogFeedback(S source, WaypointDialogs.Selection selection) {
+    private int dialogFeedback(S source, P player, WaypointDialogs.Selection selection) {
         switch (selection.action()) {
             case ADD -> {
                 return executeAddPicker(source, 1);
@@ -892,8 +893,10 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                 if (prompt == null) return 0;
                 sendMessage(source, prompt);
             }
-            case BROWSE, SEARCH -> showAllDimensions(source, ListQuery.DEFAULT.withSearch(selection.search()));
-            default -> throw new IllegalArgumentException("Unexpected collection action " + selection.action());
+            default -> {
+                var browser = new WaypointBrowser(files(), viewer(source), getDimensionTypes(source), CONFIG.defaultPageLimit());
+                dialogs.display(player, browser.open(selection));
+            }
         }
         return Command.SINGLE_SUCCESS;
     }
