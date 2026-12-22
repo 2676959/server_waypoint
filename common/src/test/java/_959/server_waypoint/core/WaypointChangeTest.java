@@ -9,6 +9,8 @@ import _959.server_waypoint.core.waypoint.WaypointPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -18,6 +20,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class WaypointChangeTest {
     @TempDir Path directory;
     private final EditTarget list = EditTarget.list("minecraft:overworld", "Homes");
+
+    @Test void writerFailureDuringJsonEncodingPropagatesAsIoFailure() {
+        var file = WaypointFileManager.buildFromDimensionName(directory, list.dimensionName());
+        var full = new IOException("disk full");
+        var writer = new Writer() {
+            @Override public void write(char[] chars, int offset, int count) throws IOException { throw full; }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        assertSame(full, assertThrows(IOException.class, () -> file.writeJson(java.util.List.of(), writer)));
+    }
 
     @Test void failureRollsBackBeforePublicationAndCanBeRetried() throws Exception {
         var files = new WaypointFilesManagerCore(directory);

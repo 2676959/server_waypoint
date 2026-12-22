@@ -634,6 +634,27 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(choices().contains(Action.SAVE));
     }
 
+    @Test void failedPersistenceKeepsDraftAndPublishesOnlyAfterRetry() throws Exception {
+        add();
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        privateUpdates.clear();
+        Path path = server.withCollection(WaypointCollectionKey.privateFor(alice),
+                files -> files.getWaypointFileManager("overworld").getDimensionFile());
+        Path backup = Files.move(path, path.resolveSibling("backup"));
+        Files.createDirectory(path);
+        submit(Action.SAVE, Map.of(Field.X, "42"));
+        assertTrue(body().contains("Could not save"), body());
+        assertEquals("42", fields().get(Field.X));
+        assertEquals(source.position(), waypoint(alice, "Base").pos());
+        assertTrue(privateUpdates.isEmpty());
+        Files.delete(path);
+        Files.move(backup, path);
+        submit(Action.SAVE, Map.of());
+        assertEquals(42, waypoint(alice, "Base").x());
+        assertEquals(1, privateUpdates.size());
+    }
+
     @Test void removalRequiresTheSameListFromDetailsThroughConfirmation() throws Exception {
         for (boolean beforeConfirm : List.of(true, false)) {
             add();

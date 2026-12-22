@@ -14,6 +14,7 @@ import _959.server_waypoint.core.waypoint.WaypointListRevision;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonIOException;
 import com.google.gson.reflect.TypeToken;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -177,6 +178,15 @@ public class WaypointFileManager {
         return waypointLists;
     }
 
+    void writeJson(List<WaypointList> waypointLists, Writer writer) throws IOException {
+        try {
+            getGson().toJson(waypointLists, writer);
+        } catch (JsonIOException failure) {
+            if (failure.getCause() instanceof IOException io) throw io;
+            throw failure;
+        }
+    }
+
     private void writeToFile(Path filePath, List<WaypointList> waypointLists) throws IOException {
         Path parent = filePath.getParent();
         if (parent != null) {
@@ -186,8 +196,7 @@ public class WaypointFileManager {
         Path tempFile = Files.createTempFile(tempDirectory, filePath.getFileName().toString(), ".tmp");
         try {
             try (Writer writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tempFile.toFile()), StandardCharsets.UTF_8))) {
-                Gson gson = getGson();
-                gson.toJson(waypointLists, writer);
+                writeJson(waypointLists, writer);
             }
             try {
                 Files.move(
