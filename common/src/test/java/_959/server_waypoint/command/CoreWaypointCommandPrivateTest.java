@@ -634,6 +634,26 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(choices().contains(Action.SAVE));
     }
 
+    @Test void removalRequiresTheSameListFromDetailsThroughConfirmation() throws Exception {
+        for (boolean beforeConfirm : List.of(true, false)) {
+            add();
+            openBase(Action.PRIVATE);
+            if (beforeConfirm) click(Action.REMOVE);
+            run("private remove overworld Homes Base");
+            run("private remove overworld Homes");
+            add();
+            click(beforeConfirm ? Action.CONFIRM : Action.REMOVE);
+            assertFalse(choices().contains(Action.CONFIRM));
+            assertTrue(body().contains("changed"), body());
+            assertNotNull(waypoint(alice, "Base"));
+            openBase(Action.PRIVATE);
+            click(Action.REMOVE);
+            click(Action.CONFIRM);
+            assertNull(waypoint(alice, "Base"));
+            run("private remove overworld Homes");
+        }
+    }
+
     @Test void listEditorRenamesAndRemovesOnlyEmptyLists() throws Exception {
         run("ui");
         click(Action.PRIVATE);

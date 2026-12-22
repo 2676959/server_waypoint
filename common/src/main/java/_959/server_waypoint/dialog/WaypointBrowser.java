@@ -186,7 +186,7 @@ public final class WaypointBrowser {
                         new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, view.back)));
                 if (viewer.can(Viewer.Permission.REMOVE)) {
                     if (list.isEmpty()) buttons.add(new Button(Action.REMOVE_LIST,
-                            new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, view.back)));
+                            new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, view.back, list.revision())));
                     else body.add(translatable("wp.action.remove.blocked"));
                 }
             }
@@ -272,7 +272,7 @@ public final class WaypointBrowser {
                 if (dims.viewer().can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT,
                         new WaypointEditor.Request(Action.EDIT, view.dimension, view.list, view.name, view.back)));
                 if (dims.viewer().can(Viewer.Permission.REMOVE)) buttons.add(new Button(Action.REMOVE,
-                        new WaypointEditor.Request(Action.REMOVE, view.dimension, view.list, view.name, view.back)));
+                        new WaypointEditor.Request(Action.REMOVE, view.dimension, view.list, view.name, view.back, target.revision)));
             }
         }
         buttons.add(new Button(Action.BACK, view.back));

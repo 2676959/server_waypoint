@@ -41,7 +41,11 @@ public final class WaypointEditor {
     }
 
     public record Request(Action kind, String dimension, @Nullable String list, @Nullable String waypoint,
-                          @Nullable View back) implements Route {
+                          @Nullable View back, @Nullable WaypointListRevision displayedRevision) implements Route {
+        public Request(Action kind, String dimension, @Nullable String list, @Nullable String waypoint, @Nullable View back) {
+            this(kind, dimension, list, waypoint, back, null);
+        }
+
         @Override public Request request() { return this; }
         public boolean creating() { return kind == ADD || kind == NEW_LIST; }
         boolean removing() { return kind == REMOVE || kind == REMOVE_LIST; }
@@ -113,12 +117,17 @@ public final class WaypointEditor {
             return show(new Form(request, current == null ? null : current.revision(),
                     WaypointDraft.waypoint(initial), Mode.MAIN), null);
         }
-        if (current == null) return notice(back.apply(request.back), "wp.error.restore.list_missing");
+        if (current == null) return notice(back.apply(request.back), "wp.error.no_list",
+                text(request.list), DimensionStyle.displayName(request.dimension));
         var list = current.deepCopy();
+        if (request.removing() && !list.revision().equals(request.displayedRevision)) {
+            return notice(back.apply(request.back), "wp.error.edit.stale_revision", text(request.list));
+        }
         WaypointDraft draft;
         if (request.waypoint != null) {
             SimpleWaypoint waypoint = list.getWaypointByName(request.waypoint);
-            if (waypoint == null) return notice(back.apply(request.back), "wp.error.navigation.target");
+            if (waypoint == null) return notice(back.apply(request.back), "wp.error.no_waypoint",
+                    text(request.waypoint), text(request.list));
             draft = WaypointDraft.waypoint(waypoint);
         } else {
             if (request.removing() && !list.isEmpty()) return notice(back.apply(request.back), "wp.action.remove.blocked");
@@ -143,7 +152,9 @@ public final class WaypointEditor {
         }
         return switch (status) {
             case SUCCESS -> notice(back.apply(request.back), request.removing() ? "wp.dialog.removed" : "wp.dialog.saved");
-            case STALE_REVISION, LIST_NOT_FOUND, WAYPOINT_NOT_FOUND, DIMENSION_NOT_FOUND -> show(form.mode(Mode.CONFLICT), null);
+            case STALE_REVISION, LIST_NOT_FOUND, WAYPOINT_NOT_FOUND, DIMENSION_NOT_FOUND -> request.removing()
+                    ? notice(back.apply(request.back), "wp.error.edit.stale_revision", text(request.list))
+                    : show(form.mode(Mode.CONFLICT), null);
             case PERMISSION_DENIED -> back.apply(null);
             case ENCODING_FAILED -> show(form, translatable("wp.error.encoding"));
             case DUPLICATE_KEYWORD -> show(form.mode(Mode.ADVANCED), translatable("wp.error.keywords.duplicate"));
@@ -169,9 +180,9 @@ public final class WaypointEditor {
         return new WaypointChange(target, form.revision, operation);
     }
 
-    private static Screen notice(Screen screen, String key) {
+    private static Screen notice(Screen screen, String key, Component... arguments) {
         var body = new ArrayList<Component>();
-        body.add(translatable(key));
+        body.add(translatable(key, arguments));
         body.addAll(screen.body());
         return new Screen(screen.page(), screen.view(), List.copyOf(body), screen.buttons(), screen.exit(),
                 screen.title(), screen.inputs());
@@ -213,7 +224,7 @@ public final class WaypointEditor {
             }
             case CONFLICT -> {
                 body.add(translatable("wp.dialog.conflict"));
-                if (!request.removing()) fields = request.listEditor() ? WaypointDraft.LIST_FIELDS : WaypointDraft.MAIN;
+                fields = request.listEditor() ? WaypointDraft.LIST_FIELDS : WaypointDraft.MAIN;
                 buttons.add(new Button(RELOAD, form));
                 exit = BACK_LIST;
             }
