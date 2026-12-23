@@ -41,6 +41,19 @@ class WaypointDraftTest {
         assertThrows(WaypointDraft.Invalid.class, () -> draft.merge(Map.of(ICON, "missing:other")).value(icon -> false));
     }
 
+    @Test void appendingAKeywordPreservesExistingBoundariesAndEscapes() {
+        var original = List.of("red,blue", "red", "a, \"b\"\\c", " spaced ", "", "茶");
+        var draft = WaypointDraft.waypoint(new SimpleWaypoint("Base", "B", base.pos(), 0, 0, true, original, ""));
+        assertEquals(original, draft.value(icon -> true).keywords());
+        var appended = draft.merge(Map.of(KEYWORDS, draft.get(KEYWORDS) + ", new word"));
+        assertEquals(List.of("red,blue", "red", "a, \"b\"\\c", " spaced ", "", "茶", "new word"),
+                appended.value(icon -> true).keywords());
+        for (String malformed : List.of("\"unfinished", "\"quoted\"extra")) {
+            var invalid = draft.merge(Map.of(KEYWORDS, malformed));
+            assertEquals(KEYWORDS, assertThrows(WaypointDraft.Invalid.class, () -> invalid.value(icon -> true)).field());
+        }
+    }
+
     @Test void malformedHexColorsAreNotTruncated() {
         for (String color : List.of("#123456garbage", "123456FF", "#+12345")) {
             var draft = WaypointDraft.waypoint(base).merge(Map.of(COLOR, color));

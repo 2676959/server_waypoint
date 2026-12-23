@@ -123,6 +123,7 @@
     "wp.dialog.confirm_remove": "¿Eliminar {0}?",
     "wp.dialog.choose_list": "Escribe el identificador de la lista para el nuevo punto de ruta.",
     "wp.dialog.next": "Siguiente",
+    "wp.dialog.invalid_keywords": "Revisa las comillas dobles de cada palabra clave y separa las palabras clave con comas.",
     "wp.dialog.yaw": "Introduce un número entero para la orientación.",
     "wp.dialog.saved": "Guardado.",
     "wp.dialog.removed": "Eliminado.",

@@ -8,9 +8,13 @@ import _959.server_waypoint.core.waypoint.WaypointIconPolicy;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import _959.server_waypoint.util.ColorUtils;
 import _959.server_waypoint.util.NamespacedId;
+import _959.server_waypoint.util.StringCommandBuilder;
 import _959.server_waypoint.util.WaypointInitials;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.kyori.adventure.text.Component;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,14 +29,14 @@ import static net.kyori.adventure.text.Component.translatable;
 
 /** Raw form entries, including temporarily invalid values, never become live waypoint data. */
 public record WaypointDraft(Map<Field, String> opening, Map<Field, String> values,
-                            List<String> openingKeywords, boolean explicitEmptyDisplay) {
+                            boolean explicitEmptyDisplay) {
     public enum Field {
         SEARCH("wp.search", 128), LIST("wp.menu.list", MAX_NAME_LENGTH),
         ID("wp.details.identifier", MAX_NAME_LENGTH), DISPLAY("wp.details.display_name", MAX_NAME_LENGTH),
         X("X", 16), Y("Y", 16), Z("Z", 16),
         INITIALS("wp.details.initials", MAX_NAME_LENGTH), COLOR("wp.details.color", 32),
         ICON("wp.details.icon", WaypointIconPolicy.MAX_LENGTH), YAW("wp.details.yaw", 16),
-        GLOBAL("wp.visibility.global", 5), KEYWORDS("wp.details.keywords", (MAX_KEYWORD_LENGTH + 2) * MAX_KEYWORDS),
+        GLOBAL("wp.visibility.global", 5), KEYWORDS("wp.details.keywords", (2 * MAX_KEYWORD_LENGTH + 4) * MAX_KEYWORDS),
         DESCRIPTION("wp.details.description", MAX_DESCRIPTION_LENGTH);
 
         private final String label;
@@ -63,11 +67,10 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
     public WaypointDraft {
         opening = Map.copyOf(opening);
         values = Map.copyOf(values);
-        openingKeywords = List.copyOf(openingKeywords);
     }
 
     static WaypointDraft start(Map<Field, String> fields) {
-        return new WaypointDraft(fields, fields, List.of(), false);
+        return new WaypointDraft(fields, fields, false);
     }
 
     static WaypointDraft waypoint(SimpleWaypoint waypoint) {
@@ -82,17 +85,16 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         fields.put(ICON, Objects.toString(waypoint.icon(), ""));
         fields.put(YAW, Integer.toString(waypoint.yaw()));
         fields.put(GLOBAL, Boolean.toString(waypoint.global()));
-        List<String> keywords = waypoint.keywords();
-        fields.put(KEYWORDS, String.join(", ", keywords));
+        fields.put(KEYWORDS, formatKeywords(waypoint.keywords()));
         fields.put(DESCRIPTION, waypoint.description());
-        return new WaypointDraft(fields, fields, keywords, "".equals(waypoint.displayNameOverride()));
+        return new WaypointDraft(fields, fields, "".equals(waypoint.displayNameOverride()));
     }
 
     WaypointDraft merge(Map<Field, String> submitted) {
         var next = new EnumMap<Field, String>(Field.class);
         next.putAll(values);
         next.putAll(submitted);
-        return new WaypointDraft(opening, next, openingKeywords, explicitEmptyDisplay);
+        return new WaypointDraft(opening, next, explicitEmptyDisplay);
     }
 
     boolean dirty() {
@@ -114,6 +116,37 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
 
     String get(Field field) {
         return values.get(field);
+    }
+
+    static String formatKeywords(List<String> keywords) {
+        return String.join(", ", keywords.stream().map(word ->
+                word.isEmpty() || word.contains(",") || word.startsWith("\"") || !word.equals(word.strip())
+                        ? StringCommandBuilder.escapeArgument(word) : word).toList());
+    }
+
+    private static List<String> readKeywords(String raw) {
+        var reader = new StringReader(raw);
+        var keywords = new ArrayList<String>();
+        reader.skipWhitespace();
+        while (reader.canRead()) {
+            if (reader.peek() == '"') {
+                try {
+                    keywords.add(reader.readQuotedString());
+                } catch (CommandSyntaxException invalid) {
+                    throw new Invalid(KEYWORDS, "wp.dialog.invalid_keywords");
+                }
+                reader.skipWhitespace();
+                if (reader.canRead() && reader.peek() != ',') throw new Invalid(KEYWORDS, "wp.dialog.invalid_keywords");
+            } else {
+                int start = reader.getCursor();
+                while (reader.canRead() && reader.peek() != ',') reader.skip();
+                String word = raw.substring(start, reader.getCursor()).strip();
+                if (!word.isEmpty()) keywords.add(word);
+            }
+            if (reader.canRead()) reader.skip();
+            reader.skipWhitespace();
+        }
+        return keywords;
     }
 
     private int number(Field field) {
@@ -157,8 +190,7 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         NamespacedId icon = icon(registered);
         int yaw = number(YAW);
         if (!List.of("true", "false").contains(get(GLOBAL))) throw new Invalid(GLOBAL, "wp.error.edit.invalid_value");
-        // Joining for the text field loses boundaries when a stored keyword contains a comma.
-        List<String> keywords = get(KEYWORDS).equals(opening.get(KEYWORDS)) ? openingKeywords : parseKeywords(get(KEYWORDS));
+        List<String> keywords = readKeywords(get(KEYWORDS));
         if (keywords.size() > MAX_KEYWORDS) throw new Invalid(KEYWORDS, "wp.error.keywords.too_many", text(MAX_KEYWORDS));
         if (hasDuplicateKeywords(keywords)) throw new Invalid(KEYWORDS, "wp.error.keywords.duplicate");
         if (keywords.stream().anyMatch(word -> word.length() > MAX_KEYWORD_LENGTH)) {

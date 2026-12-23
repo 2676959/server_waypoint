@@ -124,6 +124,7 @@
     "wp.dialog.confirm_remove": "移除{0}？",
     "wp.dialog.choose_list": "请输入新路标所在列表的标识符。",
     "wp.dialog.next": "下一步",
+    "wp.dialog.invalid_keywords": "请检查每个关键词两侧的英文双引号，并用英文逗号分隔关键词。",
     "wp.dialog.yaw": "请输入整数偏航角。",
     "wp.dialog.saved": "已保存。",
     "wp.dialog.removed": "已移除。",

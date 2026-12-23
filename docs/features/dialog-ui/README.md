@@ -23,6 +23,8 @@ Choose **New list** or **Add waypoint** in the destination collection. Open a li
 
 The first form holds the identifier, display name and coordinates. **Advanced** holds initials, colour, icon, yaw, visibility, keywords and description. **Back** or Escape from Advanced keeps your entries. **Save** applies both forms together. Cancelling a changed waypoint asks whether to discard your changes or keep editing.
 
+Separate keywords with commas. Put double quotes around a keyword that contains a comma. For example, "red,blue", green stores two keywords.
+
 If another player changes or replaces the list, Save leaves your draft visible with a warning. **Reload** discards your entries and opens the latest saved version if available. **Back to List** leaves without saving.
 
 **Copy to Private** and **Copy to Shared** create independent waypoints in the same dimension. Choose a destination list and adjust the copy before saving. When sharing a Private waypoint, check the name, coordinates and destination. Only **Share waypoint** makes the copy public. Cancel returns to the draft.

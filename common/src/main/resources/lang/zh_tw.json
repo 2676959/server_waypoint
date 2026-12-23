@@ -123,6 +123,7 @@
     "wp.dialog.confirm_remove": "移除{0}？",
     "wp.dialog.choose_list": "請輸入新路標所在清單的識別碼。",
     "wp.dialog.next": "下一步",
+    "wp.dialog.invalid_keywords": "請檢查每個關鍵字兩側的英文雙引號，並用英文逗號分隔關鍵字。",
     "wp.dialog.yaw": "請輸入整數偏航角。",
     "wp.dialog.saved": "已儲存。",
     "wp.dialog.removed": "已移除。",

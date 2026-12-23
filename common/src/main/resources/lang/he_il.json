@@ -123,6 +123,7 @@
     "wp.dialog.confirm_remove": "להסיר את {0}?",
     "wp.dialog.choose_list": "יש להזין את מזהה הרשימה עבור נקודת הציון החדשה.",
     "wp.dialog.next": "הבא",
+    "wp.dialog.invalid_keywords": "יש לבדוק את המירכאות הכפולות סביב כל מילת מפתח ולהפריד בין מילות המפתח בפסיקים.",
     "wp.dialog.yaw": "יש להזין מספר שלם עבור זווית הכיוון.",
     "wp.dialog.saved": "נשמר.",
     "wp.dialog.removed": "הוסר.",

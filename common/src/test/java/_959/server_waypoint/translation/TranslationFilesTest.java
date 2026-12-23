@@ -69,7 +69,7 @@ public class TranslationFilesTest {
             var translations = load(language);
             for (String name : List.of("open", "title", "shared", "close", "remote_stale", "target_changed", "private_command",
                     "advanced", "save", "cancel", "discard", "keep", "unsaved", "conflict", "back_list", "edit_list",
-                    "edit_waypoint", "share", "choose_list", "next", "yaw", "saved", "removed")) {
+                    "edit_waypoint", "share", "choose_list", "next", "yaw", "invalid_keywords", "saved", "removed")) {
                 String key = "wp.dialog." + name;
                 String rendered = ChatAssert.render(Component.translatable(key), locale);
                 assertEquals(translations.get(key), rendered, language + " " + key);

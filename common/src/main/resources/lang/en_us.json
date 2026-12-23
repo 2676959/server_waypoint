@@ -124,6 +124,7 @@
     "wp.dialog.confirm_remove": "Remove {0}?",
     "wp.dialog.choose_list": "Enter the list identifier for the new waypoint.",
     "wp.dialog.next": "Next",
+    "wp.dialog.invalid_keywords": "Check the double quotes around each keyword and separate keywords with commas.",
     "wp.dialog.yaw": "Enter a whole number for yaw.",
     "wp.dialog.saved": "Saved.",
     "wp.dialog.removed": "Removed.",

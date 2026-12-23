@@ -55,7 +55,7 @@ abstract class BrowserPage {
         property("yaw", PickerScreens.yawValue(waypoint.yaw()));
         property("visibility", translatable(waypoint.global() ? "wp.visibility.global" : "wp.visibility.local"));
         if (waypoint.icon() != null) property("icon", text(waypoint.icon().toString()));
-        if (!waypoint.keywords().isEmpty()) property("keywords", text(String.join(", ", waypoint.keywords())));
+        if (!waypoint.keywords().isEmpty()) property("keywords", text(WaypointDraft.formatKeywords(waypoint.keywords())));
         if (!waypoint.description().isBlank()) property("description", text(plainText(waypoint.description())));
     }
 
