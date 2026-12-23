@@ -473,6 +473,19 @@ class CoreWaypointCommandPrivateTest {
         assertEquals(2, teleports);
     }
 
+    @Test void teleportAfterEditingFarAwayTargetsTheExactBlockCenter() throws Exception {
+        add();
+        grants.put("server_waypoint.command.private.tp", true);
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        submit(Action.SAVE, Map.of(Field.X, "16777219", Field.Z, "-16777219"));
+        openBase(Action.PRIVATE);
+        click(Action.TELEPORT);
+        assertEquals(1, teleports);
+        assertEquals(16_777_219.5D, destination.X());
+        assertEquals(-16_777_218.5D, destination.Z());
+    }
+
     @Test void selectingAnotherDimensionScopesListsSortsAndTeleport() throws Exception {
         sharedBase(57);
         server.putWaypointList("end", new WaypointList("Homes", 1, List.of(

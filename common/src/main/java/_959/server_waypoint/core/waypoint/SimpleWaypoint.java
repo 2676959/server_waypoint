@@ -161,15 +161,15 @@ public class SimpleWaypoint {
         return this.pos.z();
     }
 
-    public synchronized float X() {
+    public synchronized double X() {
         return this.pos.X();
     }
 
-    public synchronized float Y() {
+    public synchronized double Y() {
         return this.pos.Y();
     }
 
-    public synchronized float Z() {
+    public synchronized double Z() {
         return this.pos.Z();
     }
 

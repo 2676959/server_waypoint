@@ -10,16 +10,16 @@ import java.io.IOException;
 
 public record WaypointPos(@Expose int x, @Expose int y, @Expose int z) {
     public String toShortString() { return String.format("%d, %d, %d", x, y, z); }
-    public float X() {
-        return x + 0.5F;
+    public double X() {
+        return x + 0.5D;
     }
 
-    public float Y() {
-        return y + 0.5F;
+    public double Y() {
+        return y + 0.5D;
     }
 
-    public float Z() {
-        return z + 0.5F;
+    public double Z() {
+        return z + 0.5D;
     }
 
     public static class WaypointPosAdapter extends TypeAdapter<WaypointPos> {
