@@ -156,16 +156,18 @@ public final class WaypointEditor {
             return show(new Form(request, current == null ? null : current.revision(),
                     WaypointDraft.waypoint(target.waypoint()), Mode.MAIN), null);
         }
+        // Only a typed Add destination may name a list that does not exist.
+        boolean independentAdd = request.kind == ADD && request.displayedRevision == null;
+        if (current == null && !independentAdd) return notice(back.apply(request.back), "wp.error.no_list",
+                text(request.list), DimensionStyle.displayName(request.dimension));
+        var list = request.kind == ADD ? current : current.deepCopy();
+        var revision = list == null ? null : list.revision();
+        if (!independentAdd && !reload && !Objects.equals(revision, request.displayedRevision)) {
+            return notice(back.apply(request.back), "wp.error.edit.stale_revision", text(request.list));
+        }
         if (request.kind == ADD) {
             var initial = new SimpleWaypoint("", "", viewer.position(), ColorUtils.randomColor(), Math.round(viewer.yaw()), true);
-            return show(new Form(request, current == null ? null : current.revision(),
-                    WaypointDraft.waypoint(initial), Mode.MAIN), null);
-        }
-        if (current == null) return notice(back.apply(request.back), "wp.error.no_list",
-                text(request.list), DimensionStyle.displayName(request.dimension));
-        var list = current.deepCopy();
-        if (request.removing() && !list.revision().equals(request.displayedRevision)) {
-            return notice(back.apply(request.back), "wp.error.edit.stale_revision", text(request.list));
+            return show(new Form(request, revision, WaypointDraft.waypoint(initial), Mode.MAIN), null);
         }
         WaypointDraft draft;
         if (request.waypoint != null) {
@@ -177,7 +179,7 @@ public final class WaypointEditor {
             if (request.removing() && !list.isEmpty()) return notice(back.apply(request.back), "wp.action.remove.blocked");
             draft = WaypointDraft.start(Map.of(Field.ID, list.name(), Field.DISPLAY, Objects.toString(list.displayNameOverride(), "")));
         }
-        return show(new Form(request, list.revision(), draft, request.removing() ? Mode.CONFIRM : Mode.MAIN), null);
+        return show(new Form(request, revision, draft, request.removing() ? Mode.CONFIRM : Mode.MAIN), null);
     }
 
     private Screen save(Form form, boolean confirmed) {

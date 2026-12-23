@@ -50,6 +50,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1063,6 +1065,73 @@ class CoreWaypointCommandPrivateTest {
         assertEquals(1, privateUpdates.size());
     }
 
+    private void openPrivateList() throws Exception {
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.BROWSE);
+        click(Action.DIMENSION);
+        click(Action.LIST);
+    }
+
+    @Test void listAddRejectsDeletionButIndependentAddCanCreateTheList() throws Exception {
+        run("private add overworld Homes");
+        openPrivateList();
+        run("private remove overworld Homes");
+        privateUpdates.clear();
+        click(Action.ADD);
+        assertFalse(choices().contains(Action.SAVE));
+        assertTrue(body().contains("No list called Homes"), body());
+        assertTrue(privateUpdates.isEmpty());
+
+        run("ui");
+        click(Action.PRIVATE);
+        click(Action.ADD);
+        submit(Action.CONTINUE, Map.of(Field.LIST, "Homes"));
+        submit(Action.SAVE, Map.of(Field.ID, "Base"));
+        assertEquals(source.position(), waypoint(alice, "Base").pos());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Action.class, names = {"ADD", "EDIT_LIST", "EDIT"})
+    void listActionsRejectReplacementBeforeOpeningTheEditor(Action action) throws Exception {
+        add();
+        openPrivateList();
+        if (action == Action.EDIT) click(Action.DETAILS);
+        run("private remove overworld Homes Base");
+        run("private remove overworld Homes");
+        add();
+        privateUpdates.clear();
+        click(action);
+        assertFalse(choices().contains(Action.SAVE));
+        assertTrue(body().contains("changed"), body());
+        assertTrue(privateUpdates.isEmpty());
+    }
+
+    @Test void listAddRequiresTheDisplayedRevisionAndCanRetryFromRefreshedResults() throws Exception {
+        add();
+        openPrivateList();
+        run("private edit waypoint overworld Homes Base set yaw 10");
+        click(Action.ADD);
+        assertFalse(choices().contains(Action.SAVE));
+        assertTrue(body().contains("changed"), body());
+        click(Action.ADD);
+        submit(Action.SAVE, Map.of(Field.ID, "Other"));
+        assertEquals(source.position(), waypoint(alice, "Other").pos());
+    }
+
+    @Test void reloadingAConflictedListAddCannotRecreateADeletedList() throws Exception {
+        run("private add overworld Homes");
+        openPrivateList();
+        click(Action.ADD);
+        run("private remove overworld Homes");
+        submit(Action.SAVE, Map.of(Field.ID, "Base"));
+        assertEquals(List.of(Action.RELOAD), choices());
+        submit(Action.RELOAD, Map.of());
+        assertFalse(choices().contains(Action.SAVE));
+        assertTrue(body().contains("No list called Homes"), body());
+        assertNull(waypoint(alice, "Base"));
+    }
+
     @Test void removalRequiresTheSameListFromDetailsThroughConfirmation() throws Exception {
         for (boolean beforeConfirm : List.of(true, false)) {
             add();
@@ -1101,30 +1170,18 @@ class CoreWaypointCommandPrivateTest {
         click(Action.PRIVATE);
         click(Action.NEW_LIST);
         submit(Action.SAVE, Map.of(Field.ID, "Homes", Field.DISPLAY, "Houses"));
-        run("ui");
-        click(Action.PRIVATE);
-        click(Action.BROWSE);
-        click(Action.DIMENSION);
-        click(Action.LIST);
+        openPrivateList();
         click(Action.EDIT_LIST);
         submit(Action.SAVE, Map.of(Field.ID, "Bases", Field.DISPLAY, "Farms"));
         var key = WaypointCollectionKey.privateFor(alice);
         assertEquals("Farms", server.withCollection(key, files -> files.getWaypointFileManager("overworld")
                 .getWaypointListByName("Bases").displayName()));
-        run("ui");
-        click(Action.PRIVATE);
-        click(Action.BROWSE);
-        click(Action.DIMENSION);
-        click(Action.LIST);
+        openPrivateList();
         click(Action.REMOVE_LIST);
         submit(Action.CONFIRM, Map.of());
         assertNull(server.withCollection(key, files -> files.getWaypointFileManager("overworld").getWaypointListByName("Bases")));
         add();
-        run("ui");
-        click(Action.PRIVATE);
-        click(Action.BROWSE);
-        click(Action.DIMENSION);
-        click(Action.LIST);
+        openPrivateList();
         assertFalse(choices().contains(Action.REMOVE_LIST));
         assertTrue(body().contains("Only empty lists"));
     }

@@ -142,9 +142,14 @@ public final class WaypointBrowser extends BrowserPage {
         var query = new WaypointQueryEngine.Query(filter.search(), filter.sort(), viewer.position(),
                 viewer.dimension(), filter.descending());
         var engine = new WaypointQueryEngine(files);
+        // Bind the controls before querying rows so a replacement cannot supply a newer revision.
+        var manager = view.list == null ? null : files.getWaypointFileManager(view.dimension);
+        var scopedList = manager == null ? null : manager.getWaypointListByName(view.list);
+        var revision = scopedList == null ? null : scopedList.revision();
         var result = view.dimension == null ? engine.queryAll(query)
                 : view.list == null ? engine.queryDimension(view.dimension, query)
-                : engine.queryList(view.dimension, view.list, query);
+                : scopedList == null ? WaypointQueryEngine.QueryResult.empty(query)
+                : WaypointQueryEngine.queryLists(Map.of(view.dimension, List.of(scopedList)), query);
         int count = result.waypointCount();
         int page = page(filter.page(), count);
         Results here = view.with(filter.withPage(page));
@@ -172,20 +177,16 @@ public final class WaypointBrowser extends BrowserPage {
         buttons.add(new Button(Action.SEARCH, here));
         if (filter.searching()) buttons.add(new Button(Action.CLEAR, here.with(filter.withSearch(""))));
         buttons.add(new Button(Action.SORT, new Sort(here)));
-        if (view.list != null && !dims.isUnloaded(view.dimension)) {
-            var manager = files.getWaypointFileManager(view.dimension);
-            var list = manager == null ? null : manager.getWaypointListByName(view.list);
-            if (list != null) {
-                body.add(name(list.displayName(), list.name()));
-                if (viewer.can(Viewer.Permission.ADD)) buttons.add(new Button(Action.ADD,
-                        new WaypointEditor.Request(Action.ADD, view.dimension, view.list, null, here)));
-                if (viewer.can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT_LIST,
-                        new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, view.back)));
-                if (viewer.can(Viewer.Permission.REMOVE)) {
-                    if (list.isEmpty()) buttons.add(new Button(Action.REMOVE_LIST,
-                            new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, view.back, list.revision())));
-                    else body.add(translatable("wp.action.remove.blocked"));
-                }
+        if (scopedList != null && !dims.isUnloaded(view.dimension)) {
+            body.add(name(scopedList.displayName(), scopedList.name()));
+            if (viewer.can(Viewer.Permission.ADD)) buttons.add(new Button(Action.ADD,
+                    new WaypointEditor.Request(Action.ADD, view.dimension, view.list, null, here, revision)));
+            if (viewer.can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT_LIST,
+                    new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, view.back, revision)));
+            if (viewer.can(Viewer.Permission.REMOVE)) {
+                if (scopedList.isEmpty()) buttons.add(new Button(Action.REMOVE_LIST,
+                        new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, view.back, revision)));
+                else body.add(translatable("wp.action.remove.blocked"));
             }
         }
         controls(page, count, next -> here.with(filter.withPage(next)), view.back);
@@ -253,7 +254,7 @@ public final class WaypointBrowser extends BrowserPage {
                 if (navigate) buttons.add(new Button(Action.NAVIGATE, confirmed));
                 if (teleport) buttons.add(new Button(Action.TELEPORT, confirmed));
                 if (dims.viewer().can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT,
-                        new WaypointEditor.Request(Action.EDIT, view.dimension, view.list, view.name, view.back)));
+                        new WaypointEditor.Request(Action.EDIT, view.dimension, view.list, view.name, view.back, target.revision)));
                 if (dims.viewer().can(Viewer.Permission.REMOVE)) buttons.add(new Button(Action.REMOVE,
                         new WaypointEditor.Request(Action.REMOVE, view.dimension, view.list, view.name, view.back, target.revision)));
                 if (canCopy) {
