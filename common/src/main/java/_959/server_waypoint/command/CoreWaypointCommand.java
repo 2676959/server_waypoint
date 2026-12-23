@@ -849,7 +849,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
     public final WaypointDialogs<P> enableDialogs(Function<P, S> source, BiConsumer<P, WaypointDialogs.Screen> show) {
         dialogs = new WaypointDialogs<>(player -> sender.playerActor(player).playerId(), show,
                 player -> dialogAccess(source.apply(player)),
-                (player, selection) -> executeDialog(source.apply(player), player, selection));
+                (visit, selection) -> executeDialog(source.apply(visit.player()), visit, selection));
         return dialogs;
     }
 
@@ -863,10 +863,11 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
     }
 
     /** Enter the same collection scope as the matching command before resolving any dialog target. */
-    private void executeDialog(S source, P player, WaypointDialogs.Selection selection) {
+    private void executeDialog(S source, WaypointDialogs<P>.Visit visit, WaypointDialogs.Selection selection) {
+        P player = visit.player();
         if (selection.page() == WaypointDialogs.Page.REMOTE) {
             if (!remoteCommand.canList(source)) {
-                dialogs.open(player);
+                visit.display(dialogs.collection(player, WaypointDialogs.Page.PICKER));
                 return;
             }
             var target = RemoteBrowser.travelTarget(selection);
@@ -874,24 +875,26 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             var browser = new RemoteBrowser(waypointServer.remoteCatalogStore().snapshot(),
                     remoteCommand.canTeleport(source), CONFIG.defaultPageLimit());
             var screen = browser.open(selection);
-            if (screen == null) dialogs.open(player);
-            else dialogs.display(player, screen);
+            if (screen == null) visit.display(dialogs.collection(player, WaypointDialogs.Page.PICKER));
+            else visit.display(screen);
             return;
         }
         boolean create = selection.creating();
         // Copy screens stay bound to the source browser. Borrow the owner's Private store
         // for either direction, then enter the destination scope only for the editor.
         if (selection.copying() && selection.page() == WaypointDialogs.Page.SHARED) {
-            executePrivate(source, player, ADD_COMMAND, () ->
-                    inMode(WaypointScope.SHARED, () -> dialogFeedback(source, player, selection)));
+            executePrivate(source, player, ADD_COMMAND, visit::isCurrent, () ->
+                    inMode(WaypointScope.SHARED, () -> dialogFeedback(source, visit, selection)));
         } else if (selection.page() == WaypointDialogs.Page.PRIVATE) {
-            executePrivate(source, player, create ? ADD_COMMAND : LIST_COMMAND, () -> dialogFeedback(source, player, selection));
+            executePrivate(source, player, create ? ADD_COMMAND : LIST_COMMAND, visit::isCurrent,
+                    () -> dialogFeedback(source, visit, selection));
         } else if (!create || hasAddPermission(source)) {
-            dialogFeedback(source, player, selection);
+            dialogFeedback(source, visit, selection);
         }
     }
 
-    private int dialogFeedback(S source, P player, WaypointDialogs.Selection selection) {
+    private int dialogFeedback(S source, WaypointDialogs<P>.Visit visit, WaypointDialogs.Selection selection) {
+        P player = visit.player();
         Viewer viewer = viewer(source);
         var loaded = getDimensionTypes(source);
         WaypointScope other = isPrivate() ? WaypointScope.SHARED : WaypointScope.PRIVATE;
@@ -901,7 +904,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         var browser = new WaypointBrowser(sourceFiles, viewer, loaded, CONFIG.defaultPageLimit(), canCopy);
         if (selection.creating() || selection.destination() instanceof WaypointEditor.Route) {
             if (selection.copying() && !canCopy) {
-                dialogs.display(player, dialogs.collection(player, selection.page()));
+                visit.display(dialogs.collection(player, selection.page()));
                 return 0;
             }
             Function<WaypointBrowser.View, WaypointDialogs.Screen> back = view ->
@@ -911,14 +914,14 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
                                     Map.of(), view));
             var screen = inMode(selection.copying() ? other : commandMode.get(), () ->
                     new WaypointEditor(selection.page(), selection.copying() ? viewer(source) : viewer, files(),
-                            sourceFiles, waypointServer::isWaypointIconValid, change -> commitDialogChange(source, change),
-                            back).open(selection));
-            dialogs.display(player, screen);
+                            sourceFiles, waypointServer::isWaypointIconValid,
+                            change -> commitDialogChange(source, visit, change), back).open(selection));
+            visit.display(screen);
             return Command.SINGLE_SUCCESS;
         }
         WaypointBrowser.Target target = browser.travelTarget(selection);
         if (target == null) {
-            dialogs.display(player, browser.open(selection));
+            visit.display(browser.open(selection));
             return Command.SINGLE_SUCCESS;
         }
         D dimension = resolveDialogDimension(source, target.dimension());
@@ -926,6 +929,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             sendDimensionError(source, target.dimension());
             return 0;
         }
+        if (!visit.isCurrent()) return 0;
         if (selection.action() == WaypointDialogs.Action.TELEPORT) {
             teleportToWaypoint(source, player, dimension, target.list(), target.waypoint());
         } else {
@@ -934,7 +938,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         return Command.SINGLE_SUCCESS;
     }
 
-    private EditResultStatus commitDialogChange(S source, WaypointChange change) {
+    private EditResultStatus commitDialogChange(S source, WaypointDialogs<P>.Visit visit, WaypointChange change) {
         boolean creating = change.operation() instanceof WaypointChange.Add
                 || change.operation() instanceof WaypointChange.CreateList;
         boolean allowed = creating ? hasAddPermission(source)
@@ -943,6 +947,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
         if (!allowed) return EditResultStatus.PERMISSION_DENIED;
         D dimension = resolveDialogDimension(source, change.target().dimensionName());
         if (dimension == null || !isDimensionValid(source, dimension)) return EditResultStatus.DIMENSION_NOT_FOUND;
+        if (!visit.isCurrent()) return EditResultStatus.PERMISSION_DENIED;
         if (!uploadCoordinator.tryBeginEditRequest()) return EditResultStatus.UPLOAD_BUSY;
         try {
             return files().commitChange(change,
@@ -1106,12 +1111,14 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             sender.sendError(source, Errors.playerOnly());
             return 0;
         }
-        return executePrivate(source, player, action, () -> executable.run(context));
+        return executePrivate(source, player, action, () -> true, () -> executable.run(context));
     }
 
-    private int executePrivate(S source, P player, String action, ScopedAction<Integer> operation) {
+    private int executePrivate(S source, P player, String action, BooleanSupplier current,
+                               ScopedAction<Integer> operation) {
         WaypointCollectionKey key = WaypointCollectionKey.privateFor(sender.playerActor(player).playerId());
         executeCollectionCommand(source, () -> {
+            if (!current.getAsBoolean()) return;
             if (!inPrivateMode(() -> privateAllowed(source, action))) {
                 sender.sendError(source, Errors.of("wp.error.private.permission"));
                 return;

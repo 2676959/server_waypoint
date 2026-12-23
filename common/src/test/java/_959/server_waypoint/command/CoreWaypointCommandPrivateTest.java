@@ -76,6 +76,7 @@ class CoreWaypointCommandPrivateTest {
     private final List<Runnable> queued = new ArrayList<>();
     private UUID executor;
     private boolean queue;
+    private boolean reopenDuringDimensionLookup;
     private Config previous;
     private WaypointServerCore server;
     private CommandDispatcher<TestSource> dispatcher;
@@ -168,6 +169,10 @@ class CoreWaypointCommandPrivateTest {
         var command = new TestWaypointCommand(server, sender, permissions, navigation) {
             @Override protected Object getPlayer(TestSource s) { return executor; }
             @Override protected Map<String, String> getDimensionTypes(TestSource s) {
+                if (reopenDuringDimensionLookup) {
+                    reopenDuringDimensionLookup = false;
+                    dialogs.open(executor);
+                }
                 return Map.of("overworld", "minecraft:overworld", "end", "minecraft:the_end",
                         "other:overworld", "minecraft:overworld");
             }
@@ -619,6 +624,99 @@ class CoreWaypointCommandPrivateTest {
 
     private void escape(Map<Field, String> edits) {
         submit(screens.get(executor).exit().action(), edits);
+    }
+
+    private Runnable queuePrivateEdit() throws Exception {
+        add();
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        privateUpdates.clear();
+        queue = true;
+        submit(Action.SAVE, Map.of(Field.X, "55"));
+        queue = false;
+        assertEquals(1, queued.size());
+        return queued.remove(0);
+    }
+
+    @Test void disconnectCancelsQueuedEditEvenWithoutReopening() throws Exception {
+        Runnable save = queuePrivateEdit();
+        var editor = screens.get(alice);
+        dialogs.disconnect(alice);
+        save.run();
+        assertEquals(10, waypoint(alice, "Base").x());
+        assertTrue(privateUpdates.isEmpty());
+        assertSame(editor, screens.get(alice));
+    }
+
+    @Test void queuedEditCannotReplaceThePickerAfterReconnect() throws Exception {
+        Runnable save = queuePrivateEdit();
+        dialogs.disconnect(alice);
+        run("ui");
+        var picker = screens.get(alice);
+        save.run();
+        assertSame(picker, screens.get(alice));
+        click(Action.SHARED);
+        assertEquals(WaypointDialogs.Page.SHARED, screens.get(alice).page());
+        assertEquals(10, waypoint(alice, "Base").x());
+        assertTrue(privateUpdates.isEmpty());
+    }
+
+    @Test void reopeningCancelsQueuedCopyToPrivateWithoutDisconnect() throws Exception {
+        sharedBase(57);
+        openBase(Action.SHARED);
+        clickLabel("Copy to Private");
+        submit(Action.CONTINUE, Map.of());
+        queue = true;
+        submit(Action.SAVE, Map.of());
+        run("ui");
+        var picker = screens.get(alice);
+        queued.remove(0).run();
+        assertNull(waypoint(alice, "Base"));
+        assertSame(picker, screens.get(alice));
+        click(Action.PRIVATE);
+        assertEquals(WaypointDialogs.Page.PRIVATE, screens.get(alice).page());
+    }
+
+    @Test void anotherPlayersVisitDoesNotCancelQueuedEdit() throws Exception {
+        Runnable save = queuePrivateEdit();
+        dialogs.open(bob);
+        save.run();
+        assertEquals(55, waypoint(alice, "Base").x());
+        assertEquals(1, privateUpdates.size());
+        assertEquals(WaypointDialogs.Page.PICKER, screens.get(bob).page());
+    }
+
+    @Test void pendingBrowserCannotPublishOverPickerOpenedDuringLookup() throws Exception {
+        run("ui");
+        click(Action.PRIVATE);
+        queue = true;
+        click(Action.BROWSE);
+        reopenDuringDimensionLookup = true;
+        queued.remove(0).run();
+        assertEquals(WaypointDialogs.Page.PICKER, screens.get(alice).page());
+        click(Action.SHARED);
+        assertEquals(WaypointDialogs.Page.SHARED, screens.get(alice).page());
+    }
+
+    @Test void reopeningDuringLookupCancelsThePendingCommit() throws Exception {
+        Runnable save = queuePrivateEdit();
+        reopenDuringDimensionLookup = true;
+        save.run();
+        assertEquals(10, waypoint(alice, "Base").x());
+        assertTrue(privateUpdates.isEmpty());
+        assertEquals(WaypointDialogs.Page.PICKER, screens.get(alice).page());
+    }
+
+    @Test void reopeningDuringLookupCancelsThePendingTeleport() throws Exception {
+        add();
+        grants.put("server_waypoint.command.private.tp", true);
+        openBase(Action.PRIVATE);
+        queue = true;
+        click(Action.TELEPORT);
+        reopenDuringDimensionLookup = true;
+        queued.remove(0).run();
+        assertEquals(0, teleports);
+        assertEquals(WaypointDialogs.Page.PICKER, screens.get(alice).page());
     }
 
     @Test void advancedEscapeKeepsAllValuesAndRevertingAvoidsDiscard() throws Exception {

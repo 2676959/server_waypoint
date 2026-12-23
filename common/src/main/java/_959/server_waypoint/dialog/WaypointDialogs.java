@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
@@ -136,14 +137,46 @@ public final class WaypointDialogs<P> {
         }
     }
 
-    private final Map<UUID, Screen> active = new ConcurrentHashMap<>();
+    /** Bind work to the responding player and the generation that issued the button. */
+    public final class Visit {
+        private final P player;
+        private final UUID key;
+        private final AtomicReference<Screen> generation;
+
+        private Visit(P player, UUID key, AtomicReference<Screen> generation) {
+            this.player = player;
+            this.key = key;
+            this.generation = generation;
+        }
+
+        public P player() {
+            return player;
+        }
+
+        public boolean isCurrent() {
+            return active.get(key) == generation;
+        }
+
+        public void display(Screen next) {
+            if (generation.compareAndSet(null, next) && isCurrent()) {
+                show.accept(player, next);
+            }
+        }
+
+        private void display(Page page, Access access) {
+            display(collection(page, access));
+        }
+    }
+
+    // Each open installs a fresh reference. Its identity survives consumption while the next screen is pending.
+    private final Map<UUID, AtomicReference<Screen>> active = new ConcurrentHashMap<>();
     private final Function<P, UUID> owner;
     private final BiConsumer<P, Screen> show;
     private final Function<P, Access> permissions;
-    private final BiConsumer<P, Selection> execute;
+    private final BiConsumer<Visit, Selection> execute;
 
     public WaypointDialogs(Function<P, UUID> owner, BiConsumer<P, Screen> show, Function<P, Access> permissions,
-                           BiConsumer<P, Selection> execute) {
+                           BiConsumer<Visit, Selection> execute) {
         this.owner = owner;
         this.show = show;
         this.permissions = permissions;
@@ -151,11 +184,10 @@ public final class WaypointDialogs<P> {
     }
 
     public void open(P player) {
-        display(player, Page.PICKER, permissions.apply(player));
-    }
-
-    private void display(P player, Page page, Access access) {
-        display(player, collection(page, access));
+        UUID key = owner.apply(player);
+        var generation = new AtomicReference<Screen>();
+        active.put(key, generation);
+        new Visit(player, key, generation).display(Page.PICKER, permissions.apply(player));
     }
 
     public Screen collection(P player, Page page) {
@@ -171,15 +203,12 @@ public final class WaypointDialogs<P> {
         return new Screen(page, null, body, access.choices(page).stream().map(Button::new).toList());
     }
 
-    public void display(P player, Screen screen) {
-        active.put(owner.apply(player), screen);
-        show.accept(player, screen);
-    }
-
     /** Called on the sender's owning thread. Consume exactly the screen that issued the button. */
     public void respond(P player, String id, Map<Field, String> submitted) {
         UUID key = owner.apply(player);
-        Screen screen = active.get(key);
+        var generation = active.get(key);
+        if (generation == null) return;
+        Screen screen = generation.get();
         if (screen == null) return;
         Button button = screen.exit().id().equals(id) ? screen.exit()
                 : screen.buttons().stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
@@ -194,33 +223,39 @@ public final class WaypointDialogs<P> {
             if (field == Field.GLOBAL && !value.equals("true") && !value.equals("false")) return;
             values.put(field, value);
         }
-        if (!active.remove(key, screen) || action == Action.CLOSE) return;
+        if (!generation.compareAndSet(screen, null)) return;
+        if (action == Action.CLOSE) {
+            active.remove(key, generation);
+            return;
+        }
 
+        Visit visit = new Visit(player, key, generation);
+        if (!visit.isCurrent()) return;
         Access access = permissions.apply(player);
         Page page = screen.page();
         if (!access.allows(page)) {
-            display(player, Page.PICKER, access);
+            visit.display(Page.PICKER, access);
         } else if (page == Page.REMOTE) {
-            if (button.destination() == null) open(player);
-            else execute.accept(player, new Selection(page, action, Map.copyOf(values), button.destination()));
+            if (button.destination() == null) visit.display(Page.PICKER, access);
+            else execute.accept(visit, new Selection(page, action, Map.copyOf(values), button.destination()));
         } else if (screen.view() != null) {
             var selection = new Selection(page, action, Map.copyOf(values), button.destination());
             boolean deniedCopy = selection.copying() && !(page == Page.PRIVATE ? access.sharedAdd() : access.privateAdd());
             if (button.destination() == null || deniedCopy
                     || !access.choices(page).contains(selection.creating() ? Action.ADD : Action.BROWSE)) {
-                display(player, page, access);
+                visit.display(page, access);
             } else {
-                execute.accept(player, selection);
+                execute.accept(visit, selection);
             }
         } else if (!access.choices(page).contains(action)) {
-            display(player, page, access);
+            visit.display(page, access);
         } else {
             switch (action) {
-                case SHARED -> display(player, Page.SHARED, access);
-                case PRIVATE -> display(player, Page.PRIVATE, access);
-                case REMOTE -> execute.accept(player, new Selection(Page.REMOTE, action, Map.of(), null));
-                case BACK -> display(player, Page.PICKER, access);
-                default -> execute.accept(player, new Selection(page, action, Map.copyOf(values), null));
+                case SHARED -> visit.display(Page.SHARED, access);
+                case PRIVATE -> visit.display(Page.PRIVATE, access);
+                case REMOTE -> execute.accept(visit, new Selection(Page.REMOTE, action, Map.of(), null));
+                case BACK -> visit.display(Page.PICKER, access);
+                default -> execute.accept(visit, new Selection(page, action, Map.copyOf(values), null));
             }
         }
     }
