@@ -555,6 +555,24 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(body().contains("Not loaded"));
     }
 
+    @Test void unloadedListExplainsOnlyActionsThePlayerCouldOtherwiseUse() throws Exception {
+        server.putWaypointList("gone", new WaypointList("Homes", 1, List.of()));
+        for (String grant : List.of("add", "edit", "remove", "none")) {
+            for (String action : List.of("add", "edit", "remove")) {
+                grants.put("server_waypoint.command." + action, grant.equals(action));
+            }
+            run("ui");
+            click(Action.SHARED);
+            click(Action.BROWSE);
+            clickLabel("gone");
+            assertFalse(choices().contains(Action.NEW_LIST));
+            assertEquals(grant.equals("add"), body().contains("Not loaded"), body());
+            click(Action.LIST);
+            assertEquals(List.of(Action.SEARCH, Action.SORT, Action.BACK), choices());
+            assertEquals(!grant.equals("none"), body().contains("Not loaded"), body());
+        }
+    }
+
     @Test void sortAppliesAcrossAllListsBeforePaging() throws Exception {
         WaypointServerCore.CONFIG = new Gson().fromJson("{\"defaultPageLimit\":1}", Config.class);
         server.putWaypointList("overworld", new WaypointList("First", 1, List.of(

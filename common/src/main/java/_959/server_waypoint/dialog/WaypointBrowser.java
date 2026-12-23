@@ -121,8 +121,9 @@ public final class WaypointBrowser extends BrowserPage {
                 buttons.add(new Button(Action.LIST, label, new Results(here, view.dimension, list.name(), ListQuery.DEFAULT)));
             }
         }
-        if (!dims.isUnloaded(view.dimension) && dims.viewer().can(Viewer.Permission.ADD)) {
-            buttons.add(new Button(Action.NEW_LIST, new WaypointEditor.Request(Action.NEW_LIST, view.dimension, null, null, here)));
+        if (dims.viewer().can(Viewer.Permission.ADD)) {
+            if (dims.isUnloaded(view.dimension)) body.add(translatable("wp.dimension.not_loaded"));
+            else buttons.add(new Button(Action.NEW_LIST, new WaypointEditor.Request(Action.NEW_LIST, view.dimension, null, null, here)));
         }
         controls(page, lists.size(), next -> new Lists(view.back, view.dimension, next), view.back);
     }
@@ -177,16 +178,21 @@ public final class WaypointBrowser extends BrowserPage {
         buttons.add(new Button(Action.SEARCH, here));
         if (filter.searching()) buttons.add(new Button(Action.CLEAR, here.with(filter.withSearch(""))));
         buttons.add(new Button(Action.SORT, new Sort(here)));
-        if (scopedList != null && !dims.isUnloaded(view.dimension)) {
+        if (scopedList != null) {
             body.add(name(scopedList.displayName(), scopedList.name()));
-            if (viewer.can(Viewer.Permission.ADD)) buttons.add(new Button(Action.ADD,
-                    new WaypointEditor.Request(Action.ADD, view.dimension, view.list, null, here, revision)));
-            if (viewer.can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT_LIST,
-                    new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, here, revision)));
-            if (viewer.can(Viewer.Permission.REMOVE)) {
-                if (scopedList.isEmpty()) buttons.add(new Button(Action.REMOVE_LIST,
-                        new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, here, revision)));
-                else body.add(translatable("wp.action.remove.blocked"));
+            if (dims.isUnloaded(view.dimension)) {
+                if (viewer.can(Viewer.Permission.ADD) || viewer.can(Viewer.Permission.EDIT)
+                        || viewer.can(Viewer.Permission.REMOVE)) body.add(translatable("wp.dimension.not_loaded"));
+            } else {
+                if (viewer.can(Viewer.Permission.ADD)) buttons.add(new Button(Action.ADD,
+                        new WaypointEditor.Request(Action.ADD, view.dimension, view.list, null, here, revision)));
+                if (viewer.can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT_LIST,
+                        new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, here, revision)));
+                if (viewer.can(Viewer.Permission.REMOVE)) {
+                    if (scopedList.isEmpty()) buttons.add(new Button(Action.REMOVE_LIST,
+                            new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, here, revision)));
+                    else body.add(translatable("wp.action.remove.blocked"));
+                }
             }
         }
         controls(page, count, next -> here.with(filter.withPage(next)), view.back);
