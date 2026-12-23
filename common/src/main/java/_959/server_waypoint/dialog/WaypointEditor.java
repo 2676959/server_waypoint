@@ -267,16 +267,15 @@ public final class WaypointEditor {
     }
 
     private Component location(Request request) {
-        Component dimension = DimensionStyle.displayName(request.dimension);
-        if (request.kind == COPY) {
-            // Keep custom IDs unambiguous even when two dimensions have the same path.
-            dimension = switch (request.dimension) {
-                case "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end" -> dimension;
-                default -> text(request.dimension);
-            };
-            dimension = copyDestination(page).append(text(" / ")).append(dimension);
-        }
-        return request.list == null ? dimension : dimension.append(text(" / " + WaypointBrowser.identifier(request.list)));
+        Component collection = request.kind == COPY ? copyDestination(page)
+                : translatable(page == Page.PRIVATE ? PRIVATE.label : SHARED.label);
+        Component dimension = switch (request.dimension) {
+            case "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end" ->
+                    DimensionStyle.displayName(request.dimension);
+            default -> text(request.dimension);
+        };
+        Component path = collection.append(text(" / ")).append(dimension);
+        return request.list == null ? path : path.append(text(" / " + WaypointBrowser.identifier(request.list)));
     }
 
     private Screen show(Form form, @Nullable Component error) {

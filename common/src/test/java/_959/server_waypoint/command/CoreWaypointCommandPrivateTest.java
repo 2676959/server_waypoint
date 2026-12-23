@@ -874,6 +874,29 @@ class CoreWaypointCommandPrivateTest {
         assertEquals("", waypoint(alice, "New").initials());
     }
 
+    @Test void editingAndRemovingShowTheCollectionAndFullCustomDimension() throws Exception {
+        grants.put("server_waypoint.command.edit", true);
+        grants.put("server_waypoint.command.remove", true);
+        server.putWaypointList("other:overworld", new WaypointList("Homes", 1, List.of(
+                new SimpleWaypoint("Base", "B", source.position(), 0, 0, true))));
+        add();
+        openBase(Action.SHARED);
+        click(Action.EDIT);
+        assertTrue(body().contains("Shared / other:overworld / Homes"), body());
+        submit(Action.ADVANCED, Map.of());
+        assertTrue(body().contains("Shared / other:overworld / Homes"), body());
+        openBase(Action.SHARED);
+        click(Action.REMOVE);
+        assertTrue(body().contains("Shared / other:overworld / Homes"), body());
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        assertTrue(body().contains("Private / overworld / Homes"), body());
+        openBase(Action.PRIVATE);
+        click(Action.COPY);
+        submit(Action.CONTINUE, Map.of());
+        assertTrue(body().contains("Shared / overworld / Homes"), body());
+    }
+
     @Test void copyIdentifiesTheExactDimensionEvenWhenItsPathMatchesOverworld() throws Exception {
         server.withCollection(WaypointCollectionKey.privateFor(alice), files -> {
             var original = new SimpleWaypoint("Base", "B", source.position(), 0, 0, true);
