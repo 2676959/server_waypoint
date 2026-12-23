@@ -24,7 +24,8 @@ import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.Component.translatable;
 
 /** Raw form entries, including temporarily invalid values, never become live waypoint data. */
-public record WaypointDraft(Map<Field, String> opening, Map<Field, String> values, List<String> openingKeywords) {
+public record WaypointDraft(Map<Field, String> opening, Map<Field, String> values,
+                            List<String> openingKeywords, boolean explicitEmptyDisplay) {
     public enum Field {
         SEARCH("wp.search", 128), LIST("wp.menu.list", MAX_NAME_LENGTH),
         ID("wp.details.identifier", MAX_NAME_LENGTH), DISPLAY("wp.details.display_name", MAX_NAME_LENGTH),
@@ -66,7 +67,7 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
     }
 
     static WaypointDraft start(Map<Field, String> fields) {
-        return new WaypointDraft(fields, fields, List.of());
+        return new WaypointDraft(fields, fields, List.of(), false);
     }
 
     static WaypointDraft waypoint(SimpleWaypoint waypoint) {
@@ -84,14 +85,14 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         List<String> keywords = waypoint.keywords();
         fields.put(KEYWORDS, String.join(", ", keywords));
         fields.put(DESCRIPTION, waypoint.description());
-        return new WaypointDraft(fields, fields, keywords);
+        return new WaypointDraft(fields, fields, keywords, "".equals(waypoint.displayNameOverride()));
     }
 
     WaypointDraft merge(Map<Field, String> submitted) {
         var next = new EnumMap<Field, String>(Field.class);
         next.putAll(values);
         next.putAll(submitted);
-        return new WaypointDraft(opening, next, openingKeywords);
+        return new WaypointDraft(opening, next, openingKeywords, explicitEmptyDisplay);
     }
 
     boolean dirty() {
@@ -138,7 +139,8 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
 
     String displayName() {
         if (!isValidInput(get(DISPLAY))) throw new Invalid(DISPLAY, "wp.error.edit.invalid_display_text");
-        return get(DISPLAY).isEmpty() ? get(ID) : get(DISPLAY);
+        // A stored empty override and the identifier fallback both render as a blank input.
+        return get(DISPLAY).isEmpty() && !explicitEmptyDisplay ? get(ID) : get(DISPLAY);
     }
 
     SimpleWaypoint value(Predicate<NamespacedId> registered) {

@@ -827,6 +827,25 @@ class CoreWaypointCommandPrivateTest {
         assertTrue(bobChat.isEmpty());
     }
 
+    @Test void sharingPreservesAnExplicitlyEmptyDisplayNameEvenAfterRenaming() throws Exception {
+        add();
+        run("private edit waypoint overworld Homes Base set display-name \"\"");
+        assertEquals("", waypoint(alice, "Base").displayNameOverride());
+        grants.put("server_waypoint.command.add", true);
+        openBase(Action.PRIVATE);
+        click(Action.COPY);
+        submit(Action.CONTINUE, Map.of());
+        submit(Action.ADVANCED, Map.of(Field.ID, "Farm"));
+        escape(Map.of());
+        submit(Action.SAVE, Map.of());
+        click(Action.SHARE);
+        var copy = server.getWaypointFileManager("overworld").getWaypointListByName("Homes").getWaypointByName("Farm");
+        assertEquals("", copy.displayNameOverride());
+        assertEquals("", waypoint(alice, "Base").displayNameOverride());
+        assertEquals(1, sharedUpdates.size());
+        sharedUpdates.clear();
+    }
+
     @Test void copyPreservesUneditedKeywordsContainingCommas() throws Exception {
         var original = new SimpleWaypoint("Base", "B", source.position(), 0, 0, true,
                 List.of("red,blue", "red"), "");
