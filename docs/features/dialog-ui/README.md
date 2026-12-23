@@ -23,6 +23,8 @@ Choose **New list** or **Add waypoint** in the destination collection. Open a li
 
 The first form holds the identifier, display name and coordinates. **Advanced** holds initials, colour, icon, yaw, visibility, keywords and description. **Back** or Escape from Advanced keeps your entries. **Save** applies both forms together. Cancelling a changed waypoint asks whether to discard your changes or keep editing.
 
+On Minecraft 1.21.9 and newer, supported item icons appear beside waypoint names in Shared, Private and Remote results and details. Enter an item ID such as `minecraft:diamond` in **Advanced** and go **Back** to preview it in the editor title. Clear the field to remove the icon. Older versions and icons without a chat sprite keep the text label and show the saved icon ID in details.
+
 Separate keywords with commas. Put double quotes around a keyword that contains a comma. For example, "red,blue", green stores two keywords.
 
 If another player changes or replaces the list, Save leaves your draft visible with a warning. **Reload** discards your entries and opens the latest saved version if available. **Back to List** leaves without saving.

@@ -5,6 +5,7 @@ import _959.server_waypoint.core.waypoint.WaypointSorting.SortMode;
 import _959.server_waypoint.dialog.WaypointBrowser.View;
 import _959.server_waypoint.dialog.WaypointDialogs.Action;
 import _959.server_waypoint.dialog.WaypointDialogs.Button;
+import _959.server_waypoint.text.chat.ChatIcons;
 import _959.server_waypoint.text.chat.DimensionStyle;
 import _959.server_waypoint.text.chat.ListQuery;
 import _959.server_waypoint.text.feedback.PickerScreens;
@@ -27,9 +28,11 @@ abstract class BrowserPage {
     final List<Component> body = new ArrayList<>();
     final List<Button> buttons = new ArrayList<>();
     private final int limit;
+    private final ChatIcons icons;
 
-    BrowserPage(int limit) {
+    BrowserPage(int limit, ChatIcons icons) {
         this.limit = limit;
+        this.icons = icons;
     }
 
     static Component sortLabel(ListQuery query, boolean remote) {
@@ -47,8 +50,12 @@ abstract class BrowserPage {
         }
     }
 
+    final Component waypointName(SimpleWaypoint waypoint) {
+        return icons.withItem(waypoint.icon(), name(waypoint.displayName(), waypoint.name()));
+    }
+
     final void properties(SimpleWaypoint waypoint) {
-        body.add(name(waypoint.displayName(), waypoint.name()));
+        body.add(waypointName(waypoint));
         property("initials", text(waypoint.initials()));
         property("position", text(DimensionStyle.coordinates(waypoint.pos())));
         property("color", PickerScreens.colorValue(waypoint.rgb()));

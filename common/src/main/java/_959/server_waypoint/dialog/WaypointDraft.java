@@ -13,6 +13,7 @@ import _959.server_waypoint.util.WaypointInitials;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.kyori.adventure.text.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -157,7 +158,17 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         }
     }
 
-    private NamespacedId icon(Predicate<NamespacedId> registered) {
+    /** Incomplete icon input stays editable until Save validates the draft. */
+    @Nullable NamespacedId previewIcon(Predicate<NamespacedId> registered) {
+        if (!values.containsKey(ICON)) return null;
+        try {
+            return icon(registered);
+        } catch (Invalid incomplete) {
+            return null;
+        }
+    }
+
+    private @Nullable NamespacedId icon(Predicate<NamespacedId> registered) {
         String raw = get(ICON).strip();
         if (raw.isEmpty()) return null;
         NamespacedId id;

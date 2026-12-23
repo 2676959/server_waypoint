@@ -89,8 +89,7 @@ public final class WaypointRefs {
 
     /** The label after the icon's sprite; the space belongs to the sprite, so leaving the sprite out takes it too. */
     public static Component withIcon(Viewer viewer, SimpleWaypoint waypoint, Component label) {
-        Component icon = waypoint.icon() == null ? null : viewer.icons().item(waypoint.icon());
-        return icon == null ? label : Chat.concat(icon.color(NamedTextColor.WHITE).append(text(" ")), label);
+        return viewer.icons().withItem(waypoint.icon(), label);
     }
 
     /** [AB] in the waypoint colour: a teleport link with permission, otherwise coloured text with the waypoint tooltip. */

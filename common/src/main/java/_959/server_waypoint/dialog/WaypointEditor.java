@@ -18,6 +18,7 @@ import _959.server_waypoint.dialog.WaypointDialogs.Selection;
 import _959.server_waypoint.dialog.WaypointDraft.Field;
 import _959.server_waypoint.text.chat.DimensionStyle;
 import _959.server_waypoint.text.chat.Viewer;
+import _959.server_waypoint.text.feedback.WaypointRefs;
 import _959.server_waypoint.util.ColorUtils;
 import _959.server_waypoint.util.NamespacedId;
 import net.kyori.adventure.text.Component;
@@ -257,8 +258,9 @@ public final class WaypointEditor {
     }
 
     private Screen confirmShare(Form form, SimpleWaypoint waypoint) {
+        Component name = WaypointBrowser.name(waypoint.displayName(), waypoint.name());
         List<Component> body = List.of(
-                translatable("wp.dialog.confirm_share", WaypointBrowser.name(waypoint.displayName(), waypoint.name())),
+                translatable("wp.dialog.confirm_share", WaypointRefs.withIcon(viewer, waypoint, name)),
                 location(form.request),
                 text(DimensionStyle.coordinates(waypoint.pos())));
         var confirmation = new Share(form);
@@ -320,6 +322,7 @@ public final class WaypointEditor {
         var inputs = fields.stream().map(field -> new Input(field, form.draft.get(field))).toList();
         Component title = form.mode == Mode.ADVANCED ? translatable(ADVANCED.label)
                 : request.kind == COPY ? copyTitle(page) : translatable(request.kind.label);
+        title = viewer.icons().withItem(form.draft.previewIcon(icons), title);
         return new Screen(page, form, List.copyOf(body), List.copyOf(buttons), new Button(exit, form), title, inputs);
     }
 }

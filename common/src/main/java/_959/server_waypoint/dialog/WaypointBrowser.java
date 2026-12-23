@@ -62,7 +62,7 @@ public final class WaypointBrowser extends BrowserPage {
 
     public WaypointBrowser(WaypointFilesManagerCore files, Viewer viewer, Map<String, String> loadedDimensions,
                            int limit, boolean canCopy) {
-        super(limit);
+        super(limit, viewer.icons());
         this.files = files;
         this.loadedDimensions = loadedDimensions;
         this.dims = DimensionStyle.local(viewer, loadedDimensions);
@@ -169,7 +169,7 @@ public final class WaypointBrowser extends BrowserPage {
         for (var row : slice(rows, page)) {
             SimpleWaypoint waypoint = row.waypoint();
             String list = row.sourceList().name();
-            Component label = name(waypoint.displayName(), waypoint.name());
+            Component label = waypointName(waypoint);
             if (view.list == null) label = label.append(text(" · " + identifier(list)));
             if (view.dimension == null) label = label.append(text(" · ")).append(dimensionName(row.dimensionName()));
             buttons.add(new Button(Action.DETAILS, label,

@@ -15,6 +15,7 @@ import _959.server_waypoint.dialog.WaypointDialogs.Button;
 import _959.server_waypoint.dialog.WaypointDialogs.Page;
 import _959.server_waypoint.dialog.WaypointDialogs.Screen;
 import _959.server_waypoint.dialog.WaypointDialogs.Selection;
+import _959.server_waypoint.text.chat.ChatIcons;
 import _959.server_waypoint.text.chat.ListQuery;
 import org.jetbrains.annotations.Nullable;
 
@@ -46,8 +47,8 @@ public final class RemoteBrowser extends BrowserPage {
     private final Map<RemoteServerId, CatalogReceiver.View> catalogs;
     private final boolean canTeleport;
 
-    public RemoteBrowser(Map<RemoteServerId, CatalogReceiver.View> catalogs, boolean canTeleport, int limit) {
-        super(limit);
+    public RemoteBrowser(Map<RemoteServerId, CatalogReceiver.View> catalogs, boolean canTeleport, int limit, ChatIcons icons) {
+        super(limit, icons);
         this.catalogs = catalogs;
         this.canTeleport = canTeleport;
     }
@@ -130,7 +131,7 @@ public final class RemoteBrowser extends BrowserPage {
         for (var row : slice(rows, page)) {
             var waypoint = row.waypoint();
             var key = new RemoteWaypointKey(server.id(), row.dimensionName(), row.sourceList().name(), waypoint.name());
-            var label = name(waypoint.displayName(), waypoint.name())
+            var label = waypointName(waypoint)
                     .append(text(" · " + identifier(key.listName()) + " · " + key.dimensionName()));
             buttons.add(new Button(Action.DETAILS, label, new Details(here, key, null)));
         }

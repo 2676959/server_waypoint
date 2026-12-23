@@ -30,6 +30,8 @@ import _959.server_waypoint.dialog.WaypointDialogs;
 import _959.server_waypoint.dialog.WaypointDraft.Field;
 import _959.server_waypoint.dialog.WaypointDialogs.Action;
 import _959.server_waypoint.text.chat.ChatAssert;
+import _959.server_waypoint.text.chat.ChatIcons;
+import _959.server_waypoint.util.NamespacedId;
 import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.core.collection.WaypointCollectionKey;
 import _959.server_waypoint.core.logging.PlayerActionLog;
@@ -46,6 +48,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +70,13 @@ import com.google.gson.Gson;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CoreWaypointCommandPrivateTest {
+    private static final NamespacedId DIAMOND = NamespacedId.parse("minecraft:diamond");
+    private static final ChatIcons SPRITES = new ChatIcons() {
+        @Override public Component item(NamespacedId id) {
+            return DIAMOND.equals(id) ? Component.text("diamond-sprite") : null;
+        }
+    };
+    private ChatIcons icons = ChatIcons.NONE;
     @TempDir Path root;
     private final UUID alice = UUID.randomUUID();
     private final UUID bob = UUID.randomUUID();
@@ -169,6 +179,7 @@ class CoreWaypointCommandPrivateTest {
             @Override public void disable(Object player, NavigationSession session) {}
         }));
         var command = new TestWaypointCommand(server, sender, permissions, navigation) {
+            @Override protected ChatIcons chatIcons() { return icons; }
             @Override protected Object getPlayer(TestSource s) { return executor; }
             @Override protected Map<String, String> getDimensionTypes(TestSource s) {
                 if (reopenDuringDimensionLookup) {
@@ -441,6 +452,52 @@ class CoreWaypointCommandPrivateTest {
     private void sharedBase(int x) {
         server.putWaypointList("overworld", new WaypointList("Homes", 1, List.of(
                 new SimpleWaypoint("Base", "B", new WaypointPos(x, 72, 80), 0x88AA00, 45, true))));
+    }
+
+    @Test void dialogIconsKeepTheWaypointNameAndFallBackToText() throws Exception {
+        var base = new SimpleWaypoint("Base", "Camp", "B", source.position(), 0, 0, true, List.of(), "", DIAMOND);
+        var home = new SimpleWaypoint("Home", "Home", "H", source.position(), 0, 0, true, List.of(), "",
+                NamespacedId.parse("voxelmap:house"));
+        server.putWaypointList("overworld", new WaypointList("Homes", 1, List.of(base, home)));
+        run("ui");
+        click(Action.SHARED);
+        click(Action.BROWSE);
+        click(Action.ALL);
+        var plain = labels();
+        assertTrue(plain.get(0).startsWith("Camp (Base) · Homes"));
+        icons = SPRITES;
+        click(Action.DETAILS);
+        assertTrue(body().contains("diamond-sprite Camp (Base)"), body());
+        assertTrue(body().contains("minecraft:diamond"));
+        click(Action.BACK);
+        assertEquals("diamond-sprite " + plain.get(0), labels().get(0));
+        assertEquals(plain.get(1), labels().get(1));
+        var label = screens.get(alice).buttons().get(0).label();
+        assertEquals(NamedTextColor.WHITE, ChatAssert.colorOf(label, "diamond-sprite"));
+        assertNull(ChatAssert.clickOf(label, "diamond-sprite"));
+    }
+
+    @Test void privateEditorPreviewsSubmittedIconsWithoutSavingOrRejectingIncompleteDrafts() throws Exception {
+        icons = SPRITES;
+        add();
+        openBase(Action.PRIVATE);
+        click(Action.EDIT);
+        submit(Action.ADVANCED, Map.of());
+        escape(Map.of(Field.ICON, "bad id"));
+        assertEquals("Edit waypoint", ChatAssert.render(screens.get(alice).title()));
+        submit(Action.ADVANCED, Map.of());
+        assertEquals("bad id", fields().get(Field.ICON));
+        escape(Map.of(Field.ICON, "diamond"));
+        assertEquals("diamond-sprite Edit waypoint", ChatAssert.render(screens.get(alice).title()));
+        assertNull(waypoint(alice, "Base").icon());
+        submit(Action.SAVE, Map.of());
+        assertTrue(labels().get(0).startsWith("diamond-sprite Base"));
+        click(Action.DETAILS);
+        assertTrue(body().contains("diamond-sprite Base"));
+        click(Action.EDIT);
+        submit(Action.ADVANCED, Map.of());
+        escape(Map.of(Field.ICON, ""));
+        assertEquals("Edit waypoint", ChatAssert.render(screens.get(alice).title()));
     }
 
     @Test void dialogTravelUsesTheSelectedCollectionEvenForIdenticalNames() throws Exception {
@@ -1324,7 +1381,7 @@ class CoreWaypointCommandPrivateTest {
     private void publishRemote(CatalogIndex index, RemoteServerId remote, int catalog, int listRevision, int x) throws Exception {
         var revision = new RemoteRevision(catalog);
         var base = new RemoteWaypointSnapshot("Camp", "C", new WaypointPos(x, 70, 12), 0xFFAA00,
-                45, true, List.of("home"), "Mountain", null);
+                45, true, List.of("home"), "Mountain", DIAMOND);
         var list = new RemoteListSnapshot("Houses", new RemoteRevision(listRevision), Map.of("Base", base, "Arena", base));
         var snapshot = new RemoteCatalogSnapshot(remote, revision, Map.of("custom:world", Map.of("Homes", list)),
                 java.time.Instant.EPOCH);
@@ -1347,6 +1404,17 @@ class CoreWaypointCommandPrivateTest {
         click(Action.REMOTE);
         click(Action.SERVER);
         click(Action.DETAILS);
+    }
+
+    @Test void remoteDialogsRenderPublishedWaypointIcons() throws Exception {
+        icons = SPRITES;
+        publishRemote(3, 1, 42);
+        run("ui");
+        click(Action.REMOTE);
+        click(Action.SERVER);
+        assertEquals("diamond-sprite Camp (Arena) · Homes · custom:world", labels().get(0));
+        click(Action.DETAILS);
+        assertTrue(body().contains("diamond-sprite Camp (Arena)"), body());
     }
 
     @Test void remotePickerFiltersUnavailableServersAndRestoresSearchSortAndPage() throws Exception {

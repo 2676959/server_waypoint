@@ -873,7 +873,7 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             var target = RemoteBrowser.travelTarget(selection);
             if (target != null && remoteCommand.travel(source, target)) return;
             var browser = new RemoteBrowser(waypointServer.remoteCatalogStore().snapshot(),
-                    remoteCommand.canTeleport(source), CONFIG.defaultPageLimit());
+                    remoteCommand.canTeleport(source), CONFIG.defaultPageLimit(), chatIcons());
             var screen = browser.open(selection);
             if (screen == null) visit.display(dialogs.collection(player, WaypointDialogs.Page.PICKER));
             else visit.display(screen);

@@ -2,6 +2,7 @@ package _959.server_waypoint.text.chat;
 
 import _959.server_waypoint.util.NamespacedId;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
@@ -12,6 +13,12 @@ public interface ChatIcons {
 
     default @Nullable Component item(NamespacedId id) {
         return null;
+    }
+
+    /** Keep the sprite untinted and attach its space to it so both disappear together. */
+    default Component withItem(@Nullable NamespacedId id, Component label) {
+        Component sprite = id == null ? null : item(id);
+        return sprite == null ? label : Chat.concat(sprite.color(NamedTextColor.WHITE).appendSpace(), label);
     }
 
     default @Nullable Component playerHead(UUID id) {
