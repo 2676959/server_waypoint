@@ -877,7 +877,12 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
             return;
         }
         boolean create = selection.creating();
-        if (selection.page() == WaypointDialogs.Page.PRIVATE) {
+        // Copy screens stay bound to the source browser. Borrow the owner's Private store
+        // for either direction, then enter the destination scope only for the editor.
+        if (selection.copying() && selection.page() == WaypointDialogs.Page.SHARED) {
+            executePrivate(source, player, ADD_COMMAND, () ->
+                    inMode(WaypointScope.SHARED, () -> dialogFeedback(source, player, selection)));
+        } else if (selection.page() == WaypointDialogs.Page.PRIVATE) {
             executePrivate(source, player, create ? ADD_COMMAND : LIST_COMMAND, () -> dialogFeedback(source, player, selection));
         } else if (!create || hasAddPermission(source)) {
             dialogFeedback(source, player, selection);
@@ -887,15 +892,26 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
     private int dialogFeedback(S source, P player, WaypointDialogs.Selection selection) {
         Viewer viewer = viewer(source);
         var loaded = getDimensionTypes(source);
-        var browser = new WaypointBrowser(files(), viewer, loaded, CONFIG.defaultPageLimit());
+        WaypointScope other = isPrivate() ? WaypointScope.SHARED : WaypointScope.PRIVATE;
+        boolean canCopy = (!isPrivate() || viewer.can(Viewer.Permission.LIST))
+                && inMode(other, () -> hasAddPermission(source));
+        var sourceFiles = files();
+        var browser = new WaypointBrowser(sourceFiles, viewer, loaded, CONFIG.defaultPageLimit(), canCopy);
         if (selection.creating() || selection.destination() instanceof WaypointEditor.Route) {
-            var editor = new WaypointEditor(selection.page(), viewer, files(), waypointServer::isWaypointIconValid,
-                    change -> commitDialogChange(source, change),
-                    back -> back == null || isPrivate() && !viewer.can(Viewer.Permission.LIST)
+            if (selection.copying() && !canCopy) {
+                dialogs.display(player, dialogs.collection(player, selection.page()));
+                return 0;
+            }
+            Function<WaypointBrowser.View, WaypointDialogs.Screen> back = view ->
+                    view == null || selection.page() == WaypointDialogs.Page.PRIVATE && !viewer.can(Viewer.Permission.LIST)
                             ? dialogs.collection(player, selection.page())
                             : browser.open(new WaypointDialogs.Selection(selection.page(), WaypointDialogs.Action.BACK,
-                                    Map.of(), back)));
-            dialogs.display(player, editor.open(selection));
+                                    Map.of(), view));
+            var screen = inMode(selection.copying() ? other : commandMode.get(), () ->
+                    new WaypointEditor(selection.page(), selection.copying() ? viewer(source) : viewer, files(),
+                            sourceFiles, waypointServer::isWaypointIconValid, change -> commitDialogChange(source, change),
+                            back).open(selection));
+            dialogs.display(player, screen);
             return Command.SINGLE_SUCCESS;
         }
         WaypointBrowser.Target target = browser.travelTarget(selection);

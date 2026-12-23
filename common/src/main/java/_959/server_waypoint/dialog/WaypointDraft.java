@@ -24,7 +24,7 @@ import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.Component.translatable;
 
 /** Raw form entries, including temporarily invalid values, never become live waypoint data. */
-public record WaypointDraft(Map<Field, String> opening, Map<Field, String> values) {
+public record WaypointDraft(Map<Field, String> opening, Map<Field, String> values, List<String> openingKeywords) {
     public enum Field {
         SEARCH("wp.search", 128), LIST("wp.menu.list", MAX_NAME_LENGTH),
         ID("wp.details.identifier", MAX_NAME_LENGTH), DISPLAY("wp.details.display_name", MAX_NAME_LENGTH),
@@ -62,10 +62,11 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
     public WaypointDraft {
         opening = Map.copyOf(opening);
         values = Map.copyOf(values);
+        openingKeywords = List.copyOf(openingKeywords);
     }
 
     static WaypointDraft start(Map<Field, String> fields) {
-        return new WaypointDraft(fields, fields);
+        return new WaypointDraft(fields, fields, List.of());
     }
 
     static WaypointDraft waypoint(SimpleWaypoint waypoint) {
@@ -80,16 +81,17 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         fields.put(ICON, Objects.toString(waypoint.icon(), ""));
         fields.put(YAW, Integer.toString(waypoint.yaw()));
         fields.put(GLOBAL, Boolean.toString(waypoint.global()));
-        fields.put(KEYWORDS, String.join(", ", waypoint.keywords()));
+        List<String> keywords = waypoint.keywords();
+        fields.put(KEYWORDS, String.join(", ", keywords));
         fields.put(DESCRIPTION, waypoint.description());
-        return start(fields);
+        return new WaypointDraft(fields, fields, keywords);
     }
 
     WaypointDraft merge(Map<Field, String> submitted) {
         var next = new EnumMap<Field, String>(Field.class);
         next.putAll(values);
         next.putAll(submitted);
-        return new WaypointDraft(opening, next);
+        return new WaypointDraft(opening, next, openingKeywords);
     }
 
     boolean dirty() {
@@ -140,6 +142,10 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
     }
 
     SimpleWaypoint value(Predicate<NamespacedId> registered) {
+        return value(registered, false);
+    }
+
+    SimpleWaypoint value(Predicate<NamespacedId> registered, boolean generateInitials) {
         String display = displayName();
         WaypointPos pos = new WaypointPos(number(X), number(Y), number(Z));
         String color = get(COLOR).strip();
@@ -149,7 +155,8 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         NamespacedId icon = icon(registered);
         int yaw = number(YAW);
         if (!List.of("true", "false").contains(get(GLOBAL))) throw new Invalid(GLOBAL, "wp.error.edit.invalid_value");
-        List<String> keywords = parseKeywords(get(KEYWORDS));
+        // Joining for the text field loses boundaries when a stored keyword contains a comma.
+        List<String> keywords = get(KEYWORDS).equals(opening.get(KEYWORDS)) ? openingKeywords : parseKeywords(get(KEYWORDS));
         if (keywords.size() > MAX_KEYWORDS) throw new Invalid(KEYWORDS, "wp.error.keywords.too_many", text(MAX_KEYWORDS));
         if (hasDuplicateKeywords(keywords)) throw new Invalid(KEYWORDS, "wp.error.keywords.duplicate");
         if (keywords.stream().anyMatch(word -> word.length() > MAX_KEYWORD_LENGTH)) {
@@ -157,7 +164,7 @@ public record WaypointDraft(Map<Field, String> opening, Map<Field, String> value
         }
         if (!isValidInput(get(DESCRIPTION))) throw new Invalid(DESCRIPTION, "wp.error.formatted_text");
         String initials = get(INITIALS);
-        if (initials.isEmpty() && opening.get(ID).isEmpty()) initials = WaypointInitials.getDefaultInitials(plainText(get(ID)));
+        if (generateInitials && initials.isEmpty()) initials = WaypointInitials.getDefaultInitials(plainText(get(ID)));
         return new SimpleWaypoint(get(ID), display, initials, pos, rgb, yaw, Boolean.parseBoolean(get(GLOBAL)),
                 keywords, get(DESCRIPTION), icon);
     }

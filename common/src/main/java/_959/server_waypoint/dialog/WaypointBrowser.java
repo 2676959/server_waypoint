@@ -10,6 +10,7 @@ import _959.server_waypoint.core.waypoint.WaypointSorting;
 import _959.server_waypoint.core.waypoint.WaypointSorting.SortMode;
 import _959.server_waypoint.dialog.WaypointDialogs.Action;
 import _959.server_waypoint.dialog.WaypointDialogs.Button;
+import _959.server_waypoint.dialog.WaypointDialogs.Page;
 import _959.server_waypoint.dialog.WaypointDialogs.Screen;
 import _959.server_waypoint.dialog.WaypointDialogs.Selection;
 import _959.server_waypoint.text.chat.DimensionStyle;
@@ -62,14 +63,17 @@ public final class WaypointBrowser {
     private final DimensionStyle dims;
     private final Map<String, String> loadedDimensions;
     private final int limit;
+    private final boolean canCopy;
     private final List<Component> body = new ArrayList<>();
     private final List<Button> buttons = new ArrayList<>();
 
-    public WaypointBrowser(WaypointFilesManagerCore files, Viewer viewer, Map<String, String> loadedDimensions, int limit) {
+    public WaypointBrowser(WaypointFilesManagerCore files, Viewer viewer, Map<String, String> loadedDimensions,
+                           int limit, boolean canCopy) {
         this.files = files;
         this.loadedDimensions = loadedDimensions;
         this.dims = DimensionStyle.local(viewer, loadedDimensions);
         this.limit = limit;
+        this.canCopy = canCopy;
     }
 
     public Screen open(Selection selection) {
@@ -85,7 +89,7 @@ public final class WaypointBrowser {
         else if (view instanceof Lists lists) lists(lists);
         else if (view instanceof Results results) results(results);
         else if (view instanceof Sort sort) sort(sort.back);
-        else if (view instanceof Details details) details(details);
+        else if (view instanceof Details details) details(details, selection.page());
         else throw new IllegalArgumentException("Missing dialog destination");
         return new Screen(selection.page(), view, body, buttons);
     }
@@ -134,7 +138,7 @@ public final class WaypointBrowser {
         return id.isBlank() ? "\"" + id + "\"" : id;
     }
 
-    private static Component name(String display, String id) {
+    static Component name(String display, String id) {
         String label = plainText(display);
         return text(label.isBlank() || label.equals(id) ? identifier(id) : label + " (" + identifier(id) + ")");
     }
@@ -231,16 +235,20 @@ public final class WaypointBrowser {
     }
 
     private @Nullable Target resolve(Details view) {
-        var manager = files.getWaypointFileManager(view.dimension);
-        var list = manager == null ? null : manager.getWaypointListByName(view.list);
+        return resolve(files, view.dimension, view.list, view.name);
+    }
+
+    static @Nullable Target resolve(WaypointFilesManagerCore files, String dimension, String listName, String name) {
+        var manager = files.getWaypointFileManager(dimension);
+        var list = manager == null ? null : manager.getWaypointListByName(listName);
         if (list == null) return null;
         synchronized (list) {
-            var waypoint = list.getWaypointByName(view.name);
-            return waypoint == null ? null : new Target(view.dimension, list, new SimpleWaypoint(waypoint), list.revision());
+            var waypoint = list.getWaypointByName(name);
+            return waypoint == null ? null : new Target(dimension, list, new SimpleWaypoint(waypoint), list.revision());
         }
     }
 
-    private void details(Details view) {
+    private void details(Details view, Page page) {
         Target target = resolve(view);
         body.add(dimensionName(view.dimension).append(text(" / " + identifier(view.list))));
         if (target == null) {
@@ -263,7 +271,7 @@ public final class WaypointBrowser {
             boolean navigate = dims.viewer().can(Viewer.Permission.NAVIGATE);
             boolean teleport = dims.viewer().can(Viewer.Permission.TP);
             if (dims.isUnloaded(view.dimension)) {
-                if (navigate || teleport || dims.viewer().can(Viewer.Permission.EDIT)
+                if (canCopy || navigate || teleport || dims.viewer().can(Viewer.Permission.EDIT)
                         || dims.viewer().can(Viewer.Permission.REMOVE)) body.add(translatable("wp.dimension.not_loaded"));
             } else {
                 Details confirmed = new Details(view.back, view.dimension, view.list, view.name, target.revision);
@@ -273,6 +281,11 @@ public final class WaypointBrowser {
                         new WaypointEditor.Request(Action.EDIT, view.dimension, view.list, view.name, view.back)));
                 if (dims.viewer().can(Viewer.Permission.REMOVE)) buttons.add(new Button(Action.REMOVE,
                         new WaypointEditor.Request(Action.REMOVE, view.dimension, view.list, view.name, view.back, target.revision)));
+                if (canCopy) {
+                    var source = new WaypointEditor.CopySource(view.list, view.name, target.revision);
+                    buttons.add(new Button(Action.COPY, WaypointEditor.copyTitle(page),
+                            source.copyTo(view.dimension, null, view.back)));
+                }
             }
         }
         buttons.add(new Button(Action.BACK, view.back));

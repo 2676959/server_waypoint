@@ -37,6 +37,7 @@ public final class WaypointDialogs<P> {
         PREVIOUS("wp.page.previous"), NEXT("wp.page.next"), SORT("wp.sort"), CLEAR("wp.search.clear_search"),
         EDIT_LIST("wp.dialog.edit_list"), REMOVE_LIST("wp.list.remove"),
         EDIT("wp.dialog.edit_waypoint"), REMOVE("wp.action.remove"), ADVANCED("wp.dialog.advanced"),
+        COPY("wp.dialog.copy"), SHARE("wp.dialog.share"),
         SAVE("wp.dialog.save"), CANCEL("wp.dialog.cancel"), CONFIRM("wp.action.remove"),
         DISCARD("wp.dialog.discard"), KEEP("wp.dialog.keep"), RELOAD("wp.menu.reload"),
         BACK_LIST("wp.dialog.back_list"), CONTINUE("wp.dialog.next"),
@@ -124,6 +125,10 @@ public final class WaypointDialogs<P> {
     }
 
     public record Selection(Page page, Action action, Map<Field, String> values, @Nullable View destination) {
+        public boolean copying() {
+            return destination instanceof WaypointEditor.Route route && route.request().kind() == Action.COPY;
+        }
+
         public boolean creating() {
             return action == Action.ADD || action == Action.NEW_LIST
                     || destination instanceof WaypointEditor.Route route && route.request().creating();
@@ -202,11 +207,13 @@ public final class WaypointDialogs<P> {
         if (!access.allows(page)) {
             display(player, Page.PICKER, access);
         } else if (screen.view() != null) {
-            boolean creating = button.destination() instanceof WaypointEditor.Route route && route.request().creating();
-            if (button.destination() == null || !access.choices(page).contains(creating ? Action.ADD : Action.BROWSE)) {
+            var selection = new Selection(page, action, Map.copyOf(values), button.destination());
+            boolean deniedCopy = selection.copying() && !(page == Page.PRIVATE ? access.sharedAdd() : access.privateAdd());
+            if (button.destination() == null || deniedCopy
+                    || !access.choices(page).contains(selection.creating() ? Action.ADD : Action.BROWSE)) {
                 display(player, page, access);
             } else {
-                execute.accept(player, new Selection(page, action, Map.copyOf(values), button.destination()));
+                execute.accept(player, selection);
             }
         } else if (!access.choices(page).contains(action)) {
             display(player, page, access);

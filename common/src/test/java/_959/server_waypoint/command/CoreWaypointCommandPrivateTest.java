@@ -27,6 +27,7 @@ import _959.server_waypoint.text.chat.ChatAssert;
 import _959.server_waypoint.core.WaypointServerCore;
 import _959.server_waypoint.core.collection.WaypointCollectionKey;
 import _959.server_waypoint.core.logging.PlayerActionLog;
+import _959.server_waypoint.core.network.message.WaypointModificationMessage;
 import _959.server_waypoint.core.network.upload.UploadConflictPolicy;
 import _959.server_waypoint.core.network.upload.UploadCoordinator;
 import _959.server_waypoint.core.network.upload.UploadScope;
@@ -83,6 +84,8 @@ class CoreWaypointCommandPrivateTest {
     private UploadCoordinator<Object> uploads;
     private final List<_959.server_waypoint.core.network.WaypointScopedMessage> privateUpdates = new ArrayList<>();
     private final List<Object> privateRecipients = new ArrayList<>();
+    private final List<WaypointModificationMessage> sharedUpdates = new ArrayList<>();
+    private final List<Component> bobChat = new ArrayList<>();
 
     @BeforeEach void setUp() {
         previous = WaypointServerCore.CONFIG;
@@ -99,7 +102,11 @@ class CoreWaypointCommandPrivateTest {
                 messages.add(message);
             }
             @Override public void sendError(TestSource s, Component message) { errors.add(message); }
-            @Override public void sendPlayerMessage(Object player, Component message) { messages.add(message); }
+            @Override public void sendPlayerMessage(Object player, Component message) {
+                if (bob.equals(player)) bobChat.add(message);
+                messages.add(message);
+            }
+            @Override public Iterable<?> getBroadcastPlayers(TestSource s) { return List.of(alice, bob); }
             @Override public PlayerActionLog.Actor playerActor(Object player) {
                 return new PlayerActionLog.Actor((UUID) player, "same-name");
             }
@@ -119,7 +126,12 @@ class CoreWaypointCommandPrivateTest {
                         : _959.server_waypoint.core.network.ChunkedMessageDelivery.rejected(_959.server_waypoint.core.network.ChunkedMessageSendResult.UNSUPPORTED);
             }
             @Override public void broadcastChunkedMessage(Iterable<?> players,
-                    _959.server_waypoint.core.network.ChunkedMessage message) { fail("Private update broadcast"); }
+                    _959.server_waypoint.core.network.ChunkedMessage message) {
+                var update = assertInstanceOf(WaypointModificationMessage.class, message);
+                assertEquals(_959.server_waypoint.core.collection.WaypointScope.SHARED, update.scope());
+                assertEquals(List.of(alice, bob), players);
+                sharedUpdates.add(update);
+            }
         };
         var permissions = new PermissionManager<TestSource, String, Object>(new PermissionStringKeys()) {
             @Override public boolean hasPermission(TestSource s, PermissionKeys<String>.PermissionKey key, int level) {
@@ -147,7 +159,8 @@ class CoreWaypointCommandPrivateTest {
         var command = new TestWaypointCommand(server, sender, permissions, navigation) {
             @Override protected Object getPlayer(TestSource s) { return executor; }
             @Override protected Map<String, String> getDimensionTypes(TestSource s) {
-                return Map.of("overworld", "minecraft:overworld", "end", "minecraft:the_end");
+                return Map.of("overworld", "minecraft:overworld", "end", "minecraft:the_end",
+                        "other:overworld", "minecraft:overworld");
             }
             @Override protected java.util.concurrent.CompletionStage<Boolean> teleportPlayer(TestSource s, Object player,
                     String dimension, WaypointPos pos, int yaw) {
@@ -480,7 +493,7 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(labels().contains("Teleport"));
         grants.put("server_waypoint.command.private.navigate", false);
         clickLabel("Navigate");
-        assertEquals(List.of(Action.EDIT, Action.REMOVE, Action.BACK), choices());
+        assertEquals(List.of(Action.EDIT, Action.REMOVE, Action.COPY, Action.BACK), choices());
         grants.put("server_waypoint.command.private.tp", true);
         reply(alice, teleport, null);
         openBase(Action.PRIVATE);
@@ -516,6 +529,10 @@ class CoreWaypointCommandPrivateTest {
         grants.put("server_waypoint.command.navigate", false);
         grants.put("server_waypoint.command.edit", false);
         grants.put("server_waypoint.command.remove", false);
+        click(Action.BACK);
+        click(Action.DETAILS);
+        assertTrue(body().contains("Not loaded"));
+        grants.put("server_waypoint.command.private.add", false);
         click(Action.BACK);
         click(Action.DETAILS);
         assertFalse(body().contains("Not loaded"));
@@ -664,6 +681,235 @@ class CoreWaypointCommandPrivateTest {
         click(Action.REMOVE);
         click(Action.CONFIRM);
         assertEquals(NavigationResult.Code.NO_ACTIVE_SESSION, navigation.status(alice).code());
+    }
+
+    @Test void copyToPrivateUsesAnIndependentEditableDraftAndOnlySendsToOwner() throws Exception {
+        sharedBase(57);
+        grants.put("server_waypoint.command.add", false);
+        openBase(Action.SHARED);
+        clickLabel("Copy to Private");
+        assertEquals("Homes", fields().get(Field.LIST));
+        submit(Action.CONTINUE, Map.of());
+        assertEquals("Base", fields().get(Field.ID));
+        assertEquals("57", fields().get(Field.X));
+        submit(Action.ADVANCED, Map.of(Field.X, "77", Field.DISPLAY, "Mine"));
+        assertEquals("45", fields().get(Field.YAW));
+        assertEquals("B", fields().get(Field.INITIALS));
+        escape(Map.of(Field.DESCRIPTION, "Private description", Field.ICON, "minecraft:diamond"));
+        assertNull(waypoint(alice, "Base"));
+        submit(Action.SAVE, Map.of());
+        assertEquals(WaypointDialogs.Page.SHARED, screens.get(alice).page());
+        assertEquals("Base", screens.get(alice).search());
+        SimpleWaypoint copy = waypoint(alice, "Base");
+        assertEquals(new WaypointPos(77, 72, 80), copy.pos());
+        assertEquals("Mine", copy.displayName());
+        assertEquals("Private description", copy.description());
+        assertEquals("minecraft:diamond", copy.icon().toString());
+        assertEquals(0x88AA00, copy.rgb());
+        assertTrue(copy.global());
+        assertNull(waypoint(bob, "Base"));
+        var original = server.getWaypointFileManager("overworld").getWaypointListByName("Homes").getWaypointByName("Base");
+        assertEquals(57, original.x());
+        assertEquals("", original.description());
+        assertNull(original.icon());
+        assertEquals(List.of(alice), privateRecipients);
+        assertTrue(sharedUpdates.isEmpty());
+        assertTrue(bobChat.isEmpty());
+    }
+
+    @Test void copyPreservesUneditedKeywordsContainingCommas() throws Exception {
+        var original = new SimpleWaypoint("Base", "B", source.position(), 0, 0, true,
+                List.of("red,blue", "red"), "");
+        server.putWaypointList("overworld", new WaypointList("Homes", 1, List.of(original)));
+        openBase(Action.SHARED);
+        click(Action.COPY);
+        submit(Action.CONTINUE, Map.of());
+        submit(Action.ADVANCED, Map.of());
+        escape(Map.of(Field.DESCRIPTION, "Changed"));
+        submit(Action.SAVE, Map.of());
+        assertNotNull(waypoint(alice, "Base"), body());
+        assertEquals(List.of("red,blue", "red"), waypoint(alice, "Base").keywords());
+    }
+
+    @Test void namingABlankCopyKeepsItsEmptyInitials() throws Exception {
+        var original = new SimpleWaypoint("", "Base", "", source.position(), 0, 0, true, List.of(), "");
+        server.putWaypointList("overworld", new WaypointList("Homes", 1, List.of(original)));
+        run("ui");
+        click(Action.SHARED);
+        click(Action.BROWSE);
+        click(Action.ALL);
+        click(Action.DETAILS);
+        click(Action.COPY);
+        submit(Action.CONTINUE, Map.of());
+        submit(Action.SAVE, Map.of(Field.ID, "New"));
+        assertEquals("", waypoint(alice, "New").initials());
+    }
+
+    @Test void copyIdentifiesTheExactDimensionEvenWhenItsPathMatchesOverworld() throws Exception {
+        server.withCollection(WaypointCollectionKey.privateFor(alice), files -> {
+            var original = new SimpleWaypoint("Base", "B", source.position(), 0, 0, true);
+            files.putWaypointList("other:overworld", new WaypointList("Homes", 1, List.of(original)));
+            return null;
+        });
+        openBase(Action.PRIVATE);
+        click(Action.COPY);
+        submit(Action.CONTINUE, Map.of());
+        assertTrue(body().contains("other:overworld"), body());
+        submit(Action.SAVE, Map.of());
+        assertTrue(body().contains("other:overworld"), body());
+        assertTrue(choices().contains(Action.SHARE));
+    }
+
+    @Test void copyToPrivateAllowsAddWithoutBrowseAndRechecksItOnSave() throws Exception {
+        sharedBase(57);
+        grantOnly("list");
+        openBase(Action.SHARED);
+        assertFalse(labels().contains("Copy to Private"));
+        grantOnly("add");
+        openBase(Action.SHARED);
+        clickLabel("Copy to Private");
+        submit(Action.CONTINUE, Map.of());
+        grantOnly("list");
+        submit(Action.SAVE, Map.of());
+        assertNull(waypoint(alice, "Base"));
+        assertFalse(choices().contains(Action.SAVE));
+        grantOnly("add");
+        openBase(Action.SHARED);
+        clickLabel("Copy to Private");
+        submit(Action.CONTINUE, Map.of());
+        submit(Action.SAVE, Map.of());
+        assertEquals(57, waypoint(alice, "Base").x());
+        assertEquals(WaypointDialogs.Page.SHARED, screens.get(alice).page());
+        assertTrue(privateUpdates.stream().noneMatch(WaypointModificationMessage.class::isInstance));
+    }
+
+    @Test void copyCollisionQuotaAndStaleSourceNeverOverwritePrivateData() throws Exception {
+        add();
+        sharedBase(57);
+        privateUpdates.clear();
+        openBase(Action.SHARED);
+        clickLabel("Copy to Private");
+        submit(Action.CONTINUE, Map.of());
+        submit(Action.SAVE, Map.of());
+        assertTrue(body().contains("already in use"), body());
+        assertEquals(10, waypoint(alice, "Base").x());
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"privateWaypoints\":{\"maxWaypointsPerPlayer\":1}}", Config.class);
+        submit(Action.SAVE, Map.of(Field.ID, "Other"));
+        assertTrue(body().contains("limit"), body());
+        assertEquals("Other", fields().get(Field.ID));
+        WaypointServerCore.CONFIG = new Config();
+        sharedBase(66);
+        submit(Action.SAVE, Map.of());
+        assertEquals(List.of(Action.RELOAD), choices());
+        assertEquals("Other", fields().get(Field.ID));
+        assertNull(waypoint(alice, "Other"));
+        assertTrue(privateUpdates.isEmpty());
+        submit(Action.RELOAD, Map.of());
+        assertEquals("66", fields().get(Field.X));
+    }
+
+    private void prepareShare(String list) throws Exception {
+        openBase(Action.PRIVATE);
+        clickLabel("Copy to Shared");
+        submit(Action.CONTINUE, Map.of(Field.LIST, list));
+        submit(Action.ADVANCED, Map.of(Field.ID, "Farm", Field.DISPLAY, "Slime Farm", Field.X, "-13"));
+        assertEquals("My home", fields().get(Field.DESCRIPTION));
+        escape(Map.of(Field.DESCRIPTION, "Final description"));
+        submit(Action.SAVE, Map.of(Field.Z, "82"));
+    }
+
+    @Test void sharingRequiresTheOwnersExactSingleUseConfirmationAndOnlyThenBroadcasts() throws Exception {
+        add();
+        grantOnly("list");
+        prepareShare("Farms");
+        assertTrue(fields().isEmpty());
+        for (String token : List.of("Shared", "Farms", "Slime Farm", "(Farm)", "-13, 64, 82", "other players")) {
+            assertTrue(body().contains(token), body());
+        }
+        String old = id(Action.SHARE);
+        escape(Map.of());
+        assertEquals("Farm", fields().get(Field.ID));
+        submit(Action.SAVE, Map.of(Field.X, "91"));
+        assertTrue(body().contains("91, 64, 82"), body());
+        String current = id(Action.SHARE);
+        reply(alice, old, null);
+        reply(bob, current, null);
+        assertNull(server.getWaypointFileManager("overworld"));
+        assertTrue(sharedUpdates.isEmpty());
+        assertTrue(bobChat.isEmpty());
+        dialogs.respond(alice, current, Map.of(Field.X, "900", Field.ID, "Injected", Field.LIST, "Other"));
+        reply(alice, current, null);
+        var farms = server.getWaypointFileManager("overworld").getWaypointListByName("Farms");
+        assertEquals(1, farms.size());
+        SimpleWaypoint copy = farms.getWaypointByName("Farm");
+        assertEquals("Slime Farm", copy.displayName());
+        assertEquals(new WaypointPos(91, 64, 82), copy.pos());
+        assertEquals("Final description", copy.description());
+        assertEquals(List.of("home", "base"), copy.keywords());
+        assertFalse(copy.global());
+        assertEquals(90, copy.yaw());
+        assertEquals("My home", waypoint(alice, "Base").description());
+        assertEquals(10, waypoint(alice, "Base").x());
+        assertNull(waypoint(alice, "Farm"));
+        assertEquals(1, sharedUpdates.size());
+        var published = sharedUpdates.remove(0);
+        assertEquals("Farm", published.waypointName());
+        assertEquals("Final description", published.waypoint().description());
+        assertEquals(1, bobChat.size());
+        assertTrue(ChatAssert.render(bobChat.get(0)).contains("Slime Farm"));
+        assertEquals(WaypointDialogs.Page.PRIVATE, screens.get(alice).page());
+    }
+
+    @Test void cancelledOrRevokedSharingLeavesNoSharedListOrAnnouncements() throws Exception {
+        add();
+        grants.put("server_waypoint.command.add", false);
+        openBase(Action.PRIVATE);
+        assertFalse(labels().contains("Copy to Shared"));
+        grants.put("server_waypoint.command.add", true);
+        prepareShare("Farms");
+        escape(Map.of());
+        escape(Map.of());
+        click(Action.DISCARD);
+        assertEquals("Base", screens.get(alice).search());
+        prepareShare("Farms");
+        grants.put("server_waypoint.command.add", false);
+        click(Action.SHARE);
+        assertFalse(choices().contains(Action.SHARE));
+        grants.put("server_waypoint.command.add", true);
+        prepareShare("Farms");
+        grantOnly("add");
+        click(Action.SHARE);
+        assertFalse(choices().contains(Action.SHARE));
+        assertFalse(body().contains("Farm"));
+        assertTrue(fields().isEmpty());
+        assertNull(server.getWaypointFileManager("overworld"));
+        assertTrue(sharedUpdates.isEmpty());
+        assertTrue(bobChat.isEmpty());
+    }
+
+    @Test void sharingRechecksBothListRevisionsAndRequiresNewConfirmationAfterFailure() throws Exception {
+        add();
+        sharedBase(57);
+        prepareShare("Homes");
+        sharedBase(61);
+        click(Action.SHARE);
+        assertEquals(List.of(Action.RELOAD), choices());
+        assertEquals("Farm", fields().get(Field.ID));
+        submit(Action.RELOAD, Map.of());
+        submit(Action.SAVE, Map.of());
+        click(Action.SHARE);
+        assertTrue(body().contains("already in use"), body());
+        assertEquals("Base", fields().get(Field.ID));
+        submit(Action.SAVE, Map.of(Field.ID, "Retry"));
+        run("private edit waypoint overworld Homes Base set yaw 10");
+        click(Action.SHARE);
+        assertEquals(List.of(Action.RELOAD), choices());
+        assertEquals("Retry", fields().get(Field.ID));
+        var homes = server.getWaypointFileManager("overworld").getWaypointListByName("Homes");
+        assertEquals(1, homes.size());
+        assertEquals(61, homes.getWaypointByName("Base").x());
+        assertTrue(sharedUpdates.isEmpty());
+        assertTrue(bobChat.isEmpty());
     }
 
     @Test void privateQuotaKeepsDraftAndDiscardLeavesStorageUntouched() throws Exception {
@@ -818,7 +1064,10 @@ class CoreWaypointCommandPrivateTest {
         assertFalse(choices().contains(Action.REMOTE));
     }
 
-    @AfterEach void tearDown() { WaypointServerCore.CONFIG = previous; }
+    @AfterEach void tearDown() {
+        WaypointServerCore.CONFIG = previous;
+        assertTrue(sharedUpdates.isEmpty(), "Unexpected broadcast from a private operation");
+    }
 
     @Test void copyAdditionRejectsQuotaInvalidDisplayAndRevokedPermissionsWithoutCreatingAList() throws Exception {
         add();

@@ -36,12 +36,28 @@ import static net.kyori.adventure.text.Component.translatable;
 
 /** One invocation borrows the player's collection. Only immutable routes and raw fields survive it. */
 public final class WaypointEditor {
-    public sealed interface Route extends View permits Request, Form {
+    public sealed interface Route extends View permits Request, Form, Share {
         Request request();
     }
 
+    public record CopySource(String list, String name, WaypointListRevision revision) {
+        Request copyTo(String dimension, @Nullable String destination, View back) {
+            return new Request(COPY, dimension, destination, null, back, null, this);
+        }
+
+        private @Nullable WaypointBrowser.Target resolve(WaypointFilesManagerCore files, String dimension) {
+            return WaypointBrowser.resolve(files, dimension, list, name);
+        }
+    }
+
     public record Request(Action kind, String dimension, @Nullable String list, @Nullable String waypoint,
-                          @Nullable View back, @Nullable WaypointListRevision displayedRevision) implements Route {
+                          @Nullable View back, @Nullable WaypointListRevision displayedRevision,
+                          @Nullable CopySource copySource) implements Route {
+        public Request(Action kind, String dimension, @Nullable String list, @Nullable String waypoint,
+                       @Nullable View back, @Nullable WaypointListRevision displayedRevision) {
+            this(kind, dimension, list, waypoint, back, displayedRevision, null);
+        }
+
         public Request(Action kind, String dimension, @Nullable String list, @Nullable String waypoint, @Nullable View back) {
             this(kind, dimension, list, waypoint, back, null);
         }
@@ -52,7 +68,7 @@ public final class WaypointEditor {
         boolean listEditor() { return kind == NEW_LIST || kind == EDIT_LIST; }
 
         boolean allowed(Viewer viewer) {
-            if (creating()) return viewer.can(Viewer.Permission.ADD);
+            if (creating() || kind == COPY) return viewer.can(Viewer.Permission.ADD);
             return viewer.can(removing() ? Viewer.Permission.REMOVE : Viewer.Permission.EDIT);
         }
     }
@@ -66,18 +82,26 @@ public final class WaypointEditor {
         }
     }
 
+    /** A confirmation accepts no new input. Both buttons refer to the exact validated form. */
+    private record Share(Form form) implements Route {
+        @Override public Request request() { return form.request; }
+    }
+
     private final Page page;
     private final Viewer viewer;
     private final WaypointFilesManagerCore files;
+    private final WaypointFilesManagerCore sourceFiles;
     private final Predicate<NamespacedId> icons;
     private final Function<WaypointChange, EditResultStatus> commit;
     private final Function<View, Screen> back;
 
-    public WaypointEditor(Page page, Viewer viewer, WaypointFilesManagerCore files, Predicate<NamespacedId> icons,
+    public WaypointEditor(Page page, Viewer viewer, WaypointFilesManagerCore files,
+                          WaypointFilesManagerCore sourceFiles, Predicate<NamespacedId> icons,
                           Function<WaypointChange, EditResultStatus> commit, Function<View, Screen> back) {
         this.page = page;
         this.viewer = viewer;
         this.files = files;
+        this.sourceFiles = sourceFiles;
         this.icons = icons;
         this.commit = commit;
         this.back = back;
@@ -88,30 +112,50 @@ public final class WaypointEditor {
                 : new Request(selection.action(), viewer.dimension(), null, null, null);
         Request request = route.request();
         if (!request.allowed(viewer)) return back.apply(null);
-        if (route instanceof Request || selection.action() == RELOAD) return start(request);
+        if (route instanceof Share share) {
+            return selection.action() == SHARE ? save(share.form, true) : show(share.form, null);
+        }
+        if (route instanceof Request || selection.action() == RELOAD) return start(request, selection.action() == RELOAD);
         Form previous = (Form) route;
         Form form = new Form(request, previous.revision, previous.draft.merge(selection.values()), previous.mode);
         return switch (selection.action()) {
-            case CONTINUE -> start(new Request(ADD, request.dimension, form.draft.get(Field.LIST), null, request.back));
+            case CONTINUE -> start(request.kind == COPY
+                    ? request.copySource.copyTo(request.dimension, form.draft.get(Field.LIST), request.back)
+                    : new Request(ADD, request.dimension, form.draft.get(Field.LIST), null, request.back), false);
             case ADVANCED -> show(form.mode(Mode.ADVANCED), null);
             case BACK, KEEP -> show(form.mode(Mode.MAIN), null);
             case CANCEL -> form.draft.dirty() && form.mode == Mode.MAIN
                     ? show(form.mode(Mode.DISCARD), null) : back.apply(request.back);
             case DISCARD, BACK_LIST -> back.apply(request.back);
-            case SAVE, CONFIRM -> save(form);
+            case SAVE, CONFIRM -> save(form, false);
             default -> throw new IllegalArgumentException("Unexpected editor action " + selection.action());
         };
     }
 
-    private Screen start(Request request) {
-        if (request.kind == ADD && request.list == null) {
-            return show(new Form(request, null, WaypointDraft.start(Map.of(Field.LIST, "")), Mode.DESTINATION), null);
+    private Screen start(Request request, boolean reload) {
+        if ((request.kind == ADD || request.kind == COPY) && request.list == null) {
+            String initialList = request.kind == COPY ? request.copySource.list : "";
+            return show(new Form(request, null, WaypointDraft.start(Map.of(Field.LIST, initialList)), Mode.DESTINATION), null);
         }
         if (request.kind == NEW_LIST) {
             return show(new Form(request, null, WaypointDraft.start(Map.of(Field.ID, "", Field.DISPLAY, "")), Mode.MAIN), null);
         }
         var manager = files.getWaypointFileManager(request.dimension);
         var current = manager == null ? null : manager.getWaypointListByName(request.list);
+        if (request.kind == COPY) {
+            var source = request.copySource;
+            var target = source.resolve(sourceFiles, request.dimension);
+            if (target == null) return notice(back.apply(request.back), "wp.error.no_waypoint",
+                    text(source.name), text(source.list));
+            if (reload) {
+                request = new CopySource(source.list, source.name, target.revision())
+                        .copyTo(request.dimension, request.list, request.back);
+            } else if (!target.revision().equals(source.revision)) {
+                return notice(back.apply(request.back), "wp.error.edit.stale_revision", text(source.list));
+            }
+            return show(new Form(request, current == null ? null : current.revision(),
+                    WaypointDraft.waypoint(target.waypoint()), Mode.MAIN), null);
+        }
         if (request.kind == ADD) {
             var initial = new SimpleWaypoint("", "", viewer.position(), ColorUtils.randomColor(), Math.round(viewer.yaw()), true);
             return show(new Form(request, current == null ? null : current.revision(),
@@ -136,11 +180,21 @@ public final class WaypointEditor {
         return show(new Form(request, list.revision(), draft, request.removing() ? Mode.CONFIRM : Mode.MAIN), null);
     }
 
-    private Screen save(Form form) {
+    private Screen save(Form form, boolean confirmed) {
         Request request = form.request;
+        if (request.kind == COPY) {
+            var target = request.copySource.resolve(sourceFiles, request.dimension);
+            if (target == null || !target.revision().equals(request.copySource.revision)) {
+                return show(form.mode(Mode.CONFLICT), null);
+            }
+        }
         EditResultStatus status;
         try {
-            status = commit.apply(change(form));
+            WaypointChange change = change(form);
+            if (request.kind == COPY && page == Page.PRIVATE && !confirmed) {
+                return confirmShare(form, ((WaypointChange.Add) change.operation()).waypoint());
+            }
+            status = commit.apply(change);
         } catch (WaypointDraft.Invalid invalid) {
             return show(form.mode(WaypointDraft.ADVANCED.contains(invalid.field()) ? Mode.ADVANCED : Mode.MAIN),
                     invalid.feedback());
@@ -166,13 +220,13 @@ public final class WaypointEditor {
         Request request = form.request;
         WaypointDraft draft = form.draft;
         String list = request.kind == NEW_LIST ? draft.get(Field.ID) : request.list;
-        String name = request.kind == ADD ? draft.get(Field.ID) : request.waypoint;
+        String name = request.kind == ADD || request.kind == COPY ? draft.get(Field.ID) : request.waypoint;
         EditTarget target = name == null ? EditTarget.list(request.dimension, list)
                 : EditTarget.waypoint(request.dimension, list, name);
         WaypointChange.Operation operation = switch (request.kind) {
             case NEW_LIST -> new WaypointChange.CreateList(draft.displayName());
             case EDIT_LIST -> new WaypointChange.EditList(draft.listPatch());
-            case ADD -> new WaypointChange.Add(draft.value(icons));
+            case ADD, COPY -> new WaypointChange.Add(draft.value(icons, request.kind == ADD));
             case EDIT -> new WaypointChange.Edit(draft.patch(draft.value(icons)));
             case REMOVE, REMOVE_LIST -> new WaypointChange.Remove();
             default -> throw new IllegalArgumentException("Unexpected editor request " + request.kind);
@@ -188,13 +242,42 @@ public final class WaypointEditor {
                 screen.title(), screen.inputs());
     }
 
+    private static Component copyDestination(Page source) {
+        return translatable(source == Page.PRIVATE ? SHARED.label : PRIVATE.label);
+    }
+
+    static Component copyTitle(Page source) {
+        return translatable(COPY.label, copyDestination(source));
+    }
+
+    private Screen confirmShare(Form form, SimpleWaypoint waypoint) {
+        List<Component> body = List.of(
+                translatable("wp.dialog.confirm_share", WaypointBrowser.name(waypoint.displayName(), waypoint.name())),
+                location(form.request),
+                text(DimensionStyle.coordinates(waypoint.pos())));
+        var confirmation = new Share(form);
+        return new Screen(page, confirmation, body, List.of(new Button(SHARE, confirmation)), new Button(CANCEL, confirmation),
+                copyTitle(page), List.of());
+    }
+
+    private Component location(Request request) {
+        Component dimension = DimensionStyle.displayName(request.dimension);
+        if (request.kind == COPY) {
+            // Keep custom IDs unambiguous even when two dimensions have the same path.
+            dimension = switch (request.dimension) {
+                case "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end" -> dimension;
+                default -> text(request.dimension);
+            };
+            dimension = copyDestination(page).append(text(" / ")).append(dimension);
+        }
+        return request.list == null ? dimension : dimension.append(text(" / " + WaypointBrowser.identifier(request.list)));
+    }
+
     private Screen show(Form form, @Nullable Component error) {
         Request request = form.request;
         var body = new ArrayList<Component>();
         if (error != null) body.add(error);
-        Component location = DimensionStyle.displayName(request.dimension);
-        if (request.list != null) location = location.append(text(" / " + WaypointBrowser.identifier(request.list)));
-        body.add(location);
+        body.add(location(request));
         var buttons = new ArrayList<Button>();
         List<Field> fields = List.of();
         Action exit = CANCEL;
@@ -230,7 +313,8 @@ public final class WaypointEditor {
             }
         }
         var inputs = fields.stream().map(field -> new Input(field, form.draft.get(field))).toList();
-        Component title = translatable(form.mode == Mode.ADVANCED ? ADVANCED.label : request.kind.label);
+        Component title = form.mode == Mode.ADVANCED ? translatable(ADVANCED.label)
+                : request.kind == COPY ? copyTitle(page) : translatable(request.kind.label);
         return new Screen(page, form, List.copyOf(body), List.copyOf(buttons), new Button(exit, form), title, inputs);
     }
 }
