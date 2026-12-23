@@ -67,6 +67,10 @@ public final class WaypointEditor {
         boolean removing() { return kind == REMOVE || kind == REMOVE_LIST; }
         boolean listEditor() { return kind == NEW_LIST || kind == EDIT_LIST; }
 
+        @Nullable View afterSave() {
+            return kind == EDIT_LIST || kind == REMOVE_LIST ? WaypointBrowser.listPicker(back) : back;
+        }
+
         boolean allowed(Viewer viewer) {
             if (creating() || kind == COPY) return viewer.can(Viewer.Permission.ADD);
             return viewer.can(removing() ? Viewer.Permission.REMOVE : Viewer.Permission.EDIT);
@@ -158,7 +162,7 @@ public final class WaypointEditor {
         }
         // Only a typed Add destination may name a list that does not exist.
         boolean independentAdd = request.kind == ADD && request.displayedRevision == null;
-        if (current == null && !independentAdd) return notice(back.apply(request.back), "wp.error.no_list",
+        if (current == null && !independentAdd) return notice(back.apply(request.afterSave()), "wp.error.no_list",
                 text(request.list), DimensionStyle.displayName(request.dimension));
         var list = request.kind == ADD ? current : current.deepCopy();
         var revision = list == null ? null : list.revision();
@@ -207,7 +211,7 @@ public final class WaypointEditor {
             return show(form, translatable("wp.error.encoding"));
         }
         return switch (status) {
-            case SUCCESS -> notice(back.apply(request.back), request.removing() ? "wp.dialog.removed" : "wp.dialog.saved");
+            case SUCCESS -> notice(back.apply(request.afterSave()), request.removing() ? "wp.dialog.removed" : "wp.dialog.saved");
             case STALE_REVISION, LIST_NOT_FOUND, WAYPOINT_NOT_FOUND, DIMENSION_NOT_FOUND -> request.removing()
                     ? notice(back.apply(request.back), "wp.error.edit.stale_revision", text(request.list))
                     : show(form.mode(Mode.CONFLICT), null);

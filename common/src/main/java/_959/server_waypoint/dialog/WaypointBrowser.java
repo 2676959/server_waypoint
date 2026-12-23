@@ -182,14 +182,19 @@ public final class WaypointBrowser extends BrowserPage {
             if (viewer.can(Viewer.Permission.ADD)) buttons.add(new Button(Action.ADD,
                     new WaypointEditor.Request(Action.ADD, view.dimension, view.list, null, here, revision)));
             if (viewer.can(Viewer.Permission.EDIT)) buttons.add(new Button(Action.EDIT_LIST,
-                    new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, view.back, revision)));
+                    new WaypointEditor.Request(Action.EDIT_LIST, view.dimension, view.list, null, here, revision)));
             if (viewer.can(Viewer.Permission.REMOVE)) {
                 if (scopedList.isEmpty()) buttons.add(new Button(Action.REMOVE_LIST,
-                        new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, view.back, revision)));
+                        new WaypointEditor.Request(Action.REMOVE_LIST, view.dimension, view.list, null, here, revision)));
                 else body.add(translatable("wp.action.remove.blocked"));
             }
         }
         controls(page, count, next -> here.with(filter.withPage(next)), view.back);
+    }
+
+    /** The old list route is no longer usable after a rename or deletion. */
+    static @Nullable View listPicker(@Nullable View view) {
+        return view instanceof Results results ? results.back : view;
     }
 
     private void sort(Results back) {

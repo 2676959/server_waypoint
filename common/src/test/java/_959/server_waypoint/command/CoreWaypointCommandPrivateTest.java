@@ -1184,6 +1184,45 @@ class CoreWaypointCommandPrivateTest {
         assertEquals(42, waypoint(alice, name).x());
     }
 
+    @Test void cancellingOrDiscardingListEditsRestoresFilteredPage() throws Exception {
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"defaultPageLimit\":1}", Config.class);
+        add();
+        run("private add overworld Homes position Arena A red 0 false");
+        openPrivateList();
+        reply(alice, id(Action.SEARCH), "Homes");
+        click(Action.SORT);
+        clickLabel("Z to A");
+        click(Action.NEXT);
+        String results = body();
+        var buttons = labels();
+        assertTrue(results.contains("Page 2 of 2"), results);
+        click(Action.EDIT_LIST);
+        escape(Map.of());
+        assertEquals(results, body());
+        assertEquals(buttons, labels());
+        click(Action.EDIT_LIST);
+        escape(Map.of(Field.ID, "Other"));
+        click(Action.DISCARD);
+        assertEquals(results, body());
+        assertEquals("Homes", screens.get(alice).search());
+        assertEquals(buttons, labels());
+    }
+
+    @Test void cancellingListRemovalReturnsToResultsAndConfirmingReturnsToPicker() throws Exception {
+        run("private add overworld Homes");
+        openPrivateList();
+        reply(alice, id(Action.SEARCH), "missing");
+        var before = body();
+        click(Action.REMOVE_LIST);
+        escape(Map.of());
+        assertEquals(before, body());
+        assertEquals("missing", screens.get(alice).search());
+        click(Action.REMOVE_LIST);
+        click(Action.CONFIRM);
+        assertTrue(choices().contains(Action.NEW_LIST));
+        assertFalse(choices().contains(Action.SEARCH));
+    }
+
     @Test void listEditorRenamesAndRemovesOnlyEmptyLists() throws Exception {
         run("ui");
         click(Action.PRIVATE);
@@ -1192,6 +1231,7 @@ class CoreWaypointCommandPrivateTest {
         openPrivateList();
         click(Action.EDIT_LIST);
         submit(Action.SAVE, Map.of(Field.ID, "Bases", Field.DISPLAY, "Farms"));
+        assertTrue(choices().contains(Action.LIST));
         var key = WaypointCollectionKey.privateFor(alice);
         assertEquals("Farms", server.withCollection(key, files -> files.getWaypointFileManager("overworld")
                 .getWaypointListByName("Bases").displayName()));
