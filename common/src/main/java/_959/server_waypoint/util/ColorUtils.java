@@ -2,6 +2,7 @@ package _959.server_waypoint.util;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
@@ -9,6 +10,7 @@ import java.util.function.ToIntFunction;
 import org.jetbrains.annotations.Nullable;
 
 public class ColorUtils {
+    private static final HexFormat RGB_HEX = HexFormat.of().withUpperCase();
     private static final int OKLCH_HUE_SORT_REGIONS = 24;
     private static final double OKLCH_GREYSCALE_TAIL_MAX_CHROMA = 0.005D;
     private static final double OKLCH_IN_REGION_MAX_GREY_CHROMA = 0.080D;
@@ -222,7 +224,8 @@ public class ColorUtils {
      * Hex code format: RRGGBB no alpha channel
      * */
     public static String rgbToHexCode(int rgb, boolean withHash) {
-        return withHash ? String.format("#%06X", rgb) : String.format("%06X", rgb);
+        String hex = (rgb & 0xFF000000) == 0 ? RGB_HEX.toHexDigits(rgb, 6) : String.format("%06X", rgb);
+        return withHash ? "#" + hex : hex;
     }
 
     public static String rgbToNameOrHexCode(int rgb, boolean withHash) {

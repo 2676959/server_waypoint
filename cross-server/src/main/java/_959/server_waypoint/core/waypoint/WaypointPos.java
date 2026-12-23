@@ -30,7 +30,7 @@ public record WaypointPos(@Expose int x, @Expose int y, @Expose int z) {
                 return;
             }
 
-            jsonWriter.jsonValue("[%d, %d, %d]".formatted(waypointPos.x, waypointPos.y, waypointPos.z));
+            jsonWriter.jsonValue("[" + waypointPos.x + ", " + waypointPos.y + ", " + waypointPos.z + "]");
         }
 
         @Override

@@ -10,6 +10,15 @@ class ColorUtilsTest {
     private static final int WHITE = 0xFFFFFFFF;
 
     @Test
+    void rgbHexUsesSixUppercaseDigitsWithoutTruncatingWiderValues() {
+        assertEquals("#000000", ColorUtils.rgbToHexCode(0, true));
+        assertEquals("00ABCD", ColorUtils.rgbToHexCode(0xABCD, false));
+        assertEquals("#FFFFFF", ColorUtils.rgbToHexCode(0xFFFFFF, true));
+        assertEquals("1234567", ColorUtils.rgbToHexCode(0x1234567, false));
+        assertEquals("#FF000000", ColorUtils.rgbToHexCode(BLACK, true));
+    }
+
+    @Test
     void contrastColorIsBlackOverLightColorsAndWhiteOverDarkOnes() {
         assertEquals(WHITE, ColorUtils.getContrastColor(0x000000));
         assertEquals(WHITE, ColorUtils.getContrastColor(0x0000AA));

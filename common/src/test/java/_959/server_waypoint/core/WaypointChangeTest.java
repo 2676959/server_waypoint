@@ -59,6 +59,17 @@ class WaypointChangeTest {
         assertNotNull(restarted.getWaypointFileManager(list.dimensionName()).getWaypointListByName("Bases"));
     }
 
+    @Test void persistedCoordinatesAndColorsKeepTheirCompactFormat() throws IOException {
+        var files = new WaypointFilesManagerCore(directory);
+        var target = EditTarget.waypoint(list.dimensionName(), "Homes", "Base");
+        var pos = new WaypointPos(-16_777_219, 64, 0);
+        var add = new WaypointChange.Add(new SimpleWaypoint("Base", "B", pos, 0xABCD, 0, true));
+        files.commitChange(new WaypointChange(target, null, add), ignored -> {}, ignored -> {});
+        String json = Files.readString(files.getWaypointFileManager(list.dimensionName()).getDimensionFile());
+        assertTrue(json.contains("[-16777219, 64, 0]"));
+        assertTrue(json.contains("\"#00ABCD\""));
+    }
+
     @Test void rejectedWaypointEditRestoresPositionAndRevisionBeforeRetry() {
         var files = new WaypointFilesManagerCore(directory);
         var target = EditTarget.waypoint(list.dimensionName(), "Homes", "Base");
