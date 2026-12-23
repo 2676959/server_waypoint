@@ -4,6 +4,7 @@ import _959.server_waypoint.core.edit.EditResultStatus;
 import _959.server_waypoint.core.edit.EditTarget;
 import _959.server_waypoint.core.edit.PatchField;
 import _959.server_waypoint.core.edit.WaypointListPatch;
+import _959.server_waypoint.core.edit.WaypointPatch;
 import _959.server_waypoint.core.waypoint.SimpleWaypoint;
 import _959.server_waypoint.core.waypoint.WaypointPos;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,28 @@ class WaypointChangeTest {
         var restarted = new WaypointFilesManagerCore(directory);
         restarted.initOrReadCurrentWaypointFiles();
         assertNotNull(restarted.getWaypointFileManager(list.dimensionName()).getWaypointListByName("Bases"));
+    }
+
+    @Test void rejectedWaypointEditRestoresPositionAndRevisionBeforeRetry() {
+        var files = new WaypointFilesManagerCore(directory);
+        var target = EditTarget.waypoint(list.dimensionName(), "Homes", "Base");
+        var start = new WaypointPos(1, 2, 3);
+        var add = new WaypointChange.Add(new SimpleWaypoint("Base", "B", start, 0, 0, true));
+        var revision = files.commitChange(new WaypointChange(target, null, add), ignored -> {}, ignored -> {})
+                .list().revision();
+        var end = new WaypointPos(-8, 64, 12);
+        var patch = new WaypointPatch(PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
+                PatchField.set(end), PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged(),
+                PatchField.unchanged(), PatchField.unchanged(), PatchField.unchanged());
+        var edit = new WaypointChange(target, revision, new WaypointChange.Edit(patch));
+        assertThrows(IllegalArgumentException.class, () -> files.commitChange(edit, change -> {
+            assertEquals(end, change.after().pos());
+            throw new IllegalArgumentException("encoding failed");
+        }, ignored -> fail()));
+        var restored = files.getWaypointFileManager(list.dimensionName()).getWaypointListByName("Homes");
+        assertEquals(revision, restored.revision());
+        assertEquals(start, restored.getWaypointByName("Base").pos());
+        assertEquals(end, files.commitChange(edit, ignored -> {}, ignored -> {}).after().pos());
     }
 
     @Test void addAndDeleteCheckTheExactListIncludingItsGeneration() {

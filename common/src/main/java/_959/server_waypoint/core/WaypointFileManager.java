@@ -544,24 +544,22 @@ public class WaypointFileManager {
     WaypointListEditResult updateWaypointList(
             String listIdentifier,
             @Nullable WaypointListRevision expectedRevision,
-            WaypointListPatch patch
+            WaypointListPatch patch,
+            Consumer<WaypointListEditResult> preCommitAction
     ) {
-        return this.updateWaypointList(
-                listIdentifier,
-                expectedRevision,
-                patch,
-                ignored -> {
-                }
-        );
+        return this.writeState(() -> this.runPreflightedMutation(
+                () -> this.updateWaypointList(listIdentifier, expectedRevision, patch),
+                result -> result.status() == EditResultStatus.SUCCESS,
+                preCommitAction
+        ));
     }
 
     WaypointListEditResult updateWaypointList(
             String listIdentifier,
             @Nullable WaypointListRevision expectedRevision,
-            WaypointListPatch patch,
-            Consumer<WaypointListEditResult> preCommitAction
+            WaypointListPatch patch
     ) {
-        return this.writeState(() -> this.runPreflightedMutation(() -> {
+        return this.writeState(() -> {
             WaypointList waypointList = this.waypointListMap.get(listIdentifier);
             if (waypointList == null) {
                 return new WaypointListEditResult(
@@ -638,23 +636,7 @@ public class WaypointFileManager {
                     result.beforeSnapshot(),
                     result.afterSnapshot()
             );
-        }, result -> result.status() == EditResultStatus.SUCCESS, preCommitAction));
-    }
-
-    WaypointEditResult updateWaypoint(
-            String listIdentifier,
-            String waypointIdentifier,
-            @Nullable WaypointListRevision expectedRevision,
-            WaypointPatch patch
-    ) {
-        return this.updateWaypoint(
-                listIdentifier,
-                waypointIdentifier,
-                expectedRevision,
-                patch,
-                ignored -> {
-                }
-        );
+        });
     }
 
     WaypointEditResult updateWaypoint(
@@ -664,7 +646,20 @@ public class WaypointFileManager {
             WaypointPatch patch,
             Consumer<WaypointEditResult> preCommitAction
     ) {
-        return this.writeState(() -> this.runPreflightedMutation(() -> {
+        return this.writeState(() -> this.runPreflightedMutation(
+                () -> this.updateWaypoint(listIdentifier, waypointIdentifier, expectedRevision, patch),
+                result -> result.status() == EditResultStatus.SUCCESS,
+                preCommitAction
+        ));
+    }
+
+    WaypointEditResult updateWaypoint(
+            String listIdentifier,
+            String waypointIdentifier,
+            @Nullable WaypointListRevision expectedRevision,
+            WaypointPatch patch
+    ) {
+        return this.writeState(() -> {
             WaypointList waypointList = this.waypointListMap.get(listIdentifier);
             if (waypointList == null) {
                 return new WaypointEditResult(
@@ -730,7 +725,7 @@ public class WaypointFileManager {
                     result.afterSnapshot(),
                     result.syncNum()
             );
-        }, result -> result.status() == EditResultStatus.SUCCESS, preCommitAction));
+        });
     }
 
     private <T> T runPreflightedMutation(
