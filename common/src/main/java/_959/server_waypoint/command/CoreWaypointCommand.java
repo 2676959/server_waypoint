@@ -70,14 +70,11 @@ import _959.server_waypoint.text.feedback.ListScreen;
 import _959.server_waypoint.text.feedback.PickerScreens;
 import _959.server_waypoint.text.feedback.HelpScreen;
 import _959.server_waypoint.text.feedback.HelpTopics;
-import _959.server_waypoint.crossserver.RemoteCatalogState;
-import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
-import _959.server_waypoint.crossserver.catalog.RemoteCatalogQuery;
+import _959.server_waypoint.dialog.RemoteBrowser;
 import _959.server_waypoint.dialog.WaypointBrowser;
 import _959.server_waypoint.dialog.WaypointDialogs;
 import _959.server_waypoint.core.WaypointChange;
 import _959.server_waypoint.dialog.WaypointEditor;
-import _959.server_waypoint.text.feedback.RemoteScreens;
 import _959.server_waypoint.text.feedback.MenuScreen;
 import _959.server_waypoint.text.feedback.PlacedWaypoint;
 import _959.server_waypoint.util.TriConsumer;
@@ -857,23 +854,28 @@ public abstract class CoreWaypointCommand<S, K, P, D, B, I> {
     }
 
     private WaypointDialogs.Access dialogAccess(S source) {
-        Collection<CatalogReceiver.View> catalogs = remoteCommand.canList(source)
-                ? waypointServer.remoteCatalogStore().snapshot().values() : List.of();
-        boolean stale = !catalogs.isEmpty() && remoteCommand.canTeleport(source)
-                && catalogs.stream().allMatch(view -> view.state() == RemoteCatalogState.STALE);
+        boolean remote = remoteCommand.canList(source)
+                && waypointServer.remoteCatalogStore().snapshot().values().stream().anyMatch(RemoteBrowser::readable);
         boolean list = inPrivateMode(() -> privateAllowed(source, LIST_COMMAND));
         boolean add = inPrivateMode(() -> privateAllowed(source, ADD_COMMAND));
         return new WaypointDialogs.Access(hasAddPermission(source), list || add || privateAvailable(source),
-                list, add, !catalogs.isEmpty(), stale);
+                list, add, remote);
     }
 
     /** Enter the same collection scope as the matching command before resolving any dialog target. */
     private void executeDialog(S source, P player, WaypointDialogs.Selection selection) {
         if (selection.page() == WaypointDialogs.Page.REMOTE) {
-            if (remoteCommand.canList(source)) {
-                sendPlayerMessage(player, RemoteScreens.picker(viewer(source),
-                        RemoteCatalogQuery.servers(waypointServer.remoteCatalogStore().snapshot()), 1, CONFIG.defaultPageLimit()));
+            if (!remoteCommand.canList(source)) {
+                dialogs.open(player);
+                return;
             }
+            var target = RemoteBrowser.travelTarget(selection);
+            if (target != null && remoteCommand.travel(source, target)) return;
+            var browser = new RemoteBrowser(waypointServer.remoteCatalogStore().snapshot(),
+                    remoteCommand.canTeleport(source), CONFIG.defaultPageLimit());
+            var screen = browser.open(selection);
+            if (screen == null) dialogs.open(player);
+            else dialogs.display(player, screen);
             return;
         }
         boolean create = selection.creating();

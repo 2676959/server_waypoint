@@ -12,6 +12,12 @@ Collections keep their own lists and waypoints. `Homes / Base` can exist in all 
 | Private | On the server, in a separate collection for your player UUID | `/wp private …`, including without a client mod, or the mod's Private view |
 | Local | On your client, in the selected account/world profile | The mod's Local view, on singleplayer worlds or any server |
 
+### Server waypoint manager
+
+Players on Fabric, Forge and NeoForge from 1.21.6 and Paper from 1.21.7 can open [native dialogs](../features/dialog-ui/README.md) with `/wp ui` or **Manager** in `/wp`. Use the matching backend build. Older builds retain the chat commands. The client mod has a separate `/wp_gui` manager that includes Local profiles.
+
+The dialogs use existing command grants. Without `privateList`, a player with `privateAdd` can create a waypoint or list but cannot browse saved entries. Copying requires read access to the source and Add on the destination. Remote requires `remoteList` and a readable catalog. Travel also requires `remoteTp` on the source and both `tp` and `remoteTp` on the destination.
+
 ### Private commands and permissions
 
 Run `/wp private` for your private menu. Add `private` after `wp` to use the existing `add`, `list`, `details`, `edit`, `remove`, `restore`, `navigate`, `tp` and `help` commands with your own collection. The remaining arguments, quoting, properties and filters work as described below. For example:
@@ -81,6 +87,7 @@ Run `/wp` for a menu: most features are a click away, and every screen offers it
 
 On Minecraft 1.21.9 and later, player chat can show supported vanilla item icons and player heads without the client mod. Older versions and unsupported icons use text or initials. When a command runs through `/execute as <player> run wp ...`, that player receives the feedback and the original sender receives a copy labelled **Viewed as**.
 
+- `/wp ui` opens the [server waypoint manager](#server-waypoint-manager) for the executing player.
 - `/wp add` opens a picker of the current dimension's lists to add a waypoint where you stand. Identifiers must be unique within their list.
     - `/wp add <dimension> <list-identifier>` adds a waypoint list.
     - `/wp add <x y z> <list-identifier> <name>` adds a waypoint in your current dimension with generated initials, a random colour and your facing. Put a dimension first, `/wp add <dimension> <list-identifier> <x y z> <name>`, to add it elsewhere. The full form continues with initials, colour, yaw, visibility, keywords, description and `icon <namespace:path>`.

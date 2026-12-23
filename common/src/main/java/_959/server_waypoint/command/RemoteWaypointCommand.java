@@ -112,10 +112,25 @@ final class RemoteWaypointCommand<S> {
         S source = context.getSource();
         String id = getString(context, SERVER), dimension = dimensionName.apply(context),
                 listName = getString(context, LIST), name = getString(context, WAYPOINT);
+        return teleport(source, id, dimension, listName, name, null);
+    }
+
+    /** A rejected dialog action must redisplay current choices instead of silently changing its target. */
+    boolean travel(S source, RemoteTeleportInitiator.Selection expected) {
+        var key = expected.key();
+        return teleport(source, key.serverId().value(), key.dimensionName(), key.listName(), key.waypointName(), expected) != 0;
+    }
+
+    private int teleport(S source, String id, String dimension, String listName, String name,
+                         @Nullable RemoteTeleportInitiator.Selection expected) {
+        if (expected != null && !canList.test(source)) return 0;
         Viewer reader = viewer.apply(source);
-        if (!canTeleport.test(source)) return fail(source, reader, null, id, dimension, listName, name, Result.UNAUTHORIZED);
+        if (!canTeleport.test(source)) {
+            return expected == null ? fail(source, reader, null, id, dimension, listName, name, Result.UNAUTHORIZED) : 0;
+        }
         var cached = store.get().snapshot();
         var entry = cached.entrySet().stream().filter(value -> value.getKey().value().equals(id)).findFirst().orElse(null);
+        if (expected != null && (entry == null || entry.getValue().state() != RemoteCatalogState.AVAILABLE)) return 0;
         RemoteCatalogQuery.Server server = RemoteCatalogQuery.server(cached, id).orElse(null);
         if (entry == null || server == null) return fail(source, reader, null, id, dimension, listName, name, Result.UNAVAILABLE);
         var view = entry.getValue();
@@ -128,10 +143,11 @@ final class RemoteWaypointCommand<S> {
         WaypointList shown = server.list(dimension, listName);
         SimpleWaypoint target = shown == null ? null : shown.getWaypointByName(name);
         if (list == null || !list.waypoints().containsKey(name) || target == null) {
-            return fail(source, reader, server, id, dimension, listName, name, Result.NOT_FOUND);
+            return expected == null ? fail(source, reader, server, id, dimension, listName, name, Result.NOT_FOUND) : 0;
         }
         var selection = new RemoteTeleportInitiator.Selection(new RemoteWaypointKey(entry.getKey(), dimension, listName, name),
                 view.snapshot().catalogRevision(), list.listRevision());
+        if (expected != null && !expected.equals(selection)) return 0;
         send.accept(source, RemoteScreens.switching(reader, server, dimension, shown, target));
         teleport.initiate(source, selection, result -> {
             if (result.permissions() != null) {

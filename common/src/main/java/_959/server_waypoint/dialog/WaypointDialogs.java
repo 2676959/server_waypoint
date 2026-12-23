@@ -42,7 +42,7 @@ public final class WaypointDialogs<P> {
         DISCARD("wp.dialog.discard"), KEEP("wp.dialog.keep"), RELOAD("wp.menu.reload"),
         BACK_LIST("wp.dialog.back_list"), CONTINUE("wp.dialog.next"),
         NAVIGATE("wp.action.navigate"), TELEPORT("wp.action.teleport"),
-        SERVERS("wp.remote.choose"), BACK("wp.action.back"), CLOSE("wp.dialog.close");
+        SERVER("wp.remote.choose"), BACK("wp.action.back"), CLOSE("wp.dialog.close");
 
         final String label;
 
@@ -52,7 +52,7 @@ public final class WaypointDialogs<P> {
     }
 
     public record Access(boolean sharedAdd, boolean anyPrivate, boolean privateList, boolean privateAdd,
-                         boolean remote, boolean remoteTravelBlocked) {
+                         boolean remote) {
         private boolean allows(Page page) {
             return switch (page) {
                 case PICKER, SHARED -> true;
@@ -69,17 +69,14 @@ public final class WaypointDialogs<P> {
                 if (remote) actions.add(Action.REMOTE);
                 return actions;
             }
-            if (page == Page.REMOTE) {
-                actions.add(Action.SERVERS);
-            } else {
-                if (page == Page.SHARED || privateList) {
-                    actions.add(Action.BROWSE);
-                    actions.add(Action.SEARCH);
-                }
-                if (page == Page.SHARED ? sharedAdd : privateAdd) {
-                    actions.add(Action.ADD);
-                    actions.add(Action.NEW_LIST);
-                }
+            if (page == Page.REMOTE) return List.of(Action.BACK);
+            if (page == Page.SHARED || privateList) {
+                actions.add(Action.BROWSE);
+                actions.add(Action.SEARCH);
+            }
+            if (page == Page.SHARED ? sharedAdd : privateAdd) {
+                actions.add(Action.ADD);
+                actions.add(Action.NEW_LIST);
             }
             actions.add(Action.BACK);
             return actions;
@@ -168,9 +165,6 @@ public final class WaypointDialogs<P> {
 
     private Screen collection(Page page, Access access) {
         List<Component> body = new ArrayList<>();
-        if (page == Page.REMOTE && access.remoteTravelBlocked()) {
-            body.add(translatable("wp.dialog.remote_stale"));
-        }
         if (page == Page.PRIVATE && !access.privateList() && !access.privateAdd()) {
             body.add(translatable("wp.dialog.private_command"));
         }
@@ -206,6 +200,9 @@ public final class WaypointDialogs<P> {
         Page page = screen.page();
         if (!access.allows(page)) {
             display(player, Page.PICKER, access);
+        } else if (page == Page.REMOTE) {
+            if (button.destination() == null) open(player);
+            else execute.accept(player, new Selection(page, action, Map.copyOf(values), button.destination()));
         } else if (screen.view() != null) {
             var selection = new Selection(page, action, Map.copyOf(values), button.destination());
             boolean deniedCopy = selection.copying() && !(page == Page.PRIVATE ? access.sharedAdd() : access.privateAdd());
@@ -221,7 +218,7 @@ public final class WaypointDialogs<P> {
             switch (action) {
                 case SHARED -> display(player, Page.SHARED, access);
                 case PRIVATE -> display(player, Page.PRIVATE, access);
-                case REMOTE -> display(player, Page.REMOTE, access);
+                case REMOTE -> execute.accept(player, new Selection(Page.REMOTE, action, Map.of(), null));
                 case BACK -> display(player, Page.PICKER, access);
                 default -> execute.accept(player, new Selection(page, action, Map.copyOf(values), null));
             }

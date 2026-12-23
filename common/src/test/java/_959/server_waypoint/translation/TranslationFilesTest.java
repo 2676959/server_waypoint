@@ -74,7 +74,13 @@ public class TranslationFilesTest {
                 String rendered = ChatAssert.render(Component.translatable(key), locale);
                 assertEquals(translations.get(key), rendered, language + " " + key);
             }
-            for (String key : List.of("wp.dialog.copy", "wp.dialog.confirm_share")) {
+            for (String key : List.of("wp.remote.choose", "wp.remote.nothing", "wp.remote.state.stale",
+                    "wp.sort.default.published", "wp.sort.color.ascending", "wp.sort.color.descending")) {
+                assertEquals(translations.get(key), ChatAssert.render(Component.translatable(key), locale), language + " " + key);
+            }
+            for (String key : List.of("wp.dialog.copy", "wp.dialog.confirm_share", "wp.dialog.remote_changed",
+                    "wp.search.results", "wp.search.none")) {
+                assertNotNull(translations.get(key), language + " " + key);
                 assertEquals(new MessageFormat(translations.get(key), locale).format(new Object[]{"Farm"}),
                         ChatAssert.render(Component.translatable(key, Component.text("Farm")), locale));
             }

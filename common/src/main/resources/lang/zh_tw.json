@@ -126,6 +126,7 @@
     "wp.dialog.yaw": "請輸入整數偏航角。",
     "wp.dialog.saved": "已儲存。",
     "wp.dialog.removed": "已移除。",
+    "wp.dialog.remote_changed": "{0} 上的路標已變更，請先確認目的地。",
     "wp.dialog.target_changed": "清單已變更，請先確認目的地。",
     "wp.dialog.private_command": "使用 /wp private 並輸入已知的路標或清單名稱。",
   "wp.menu.title": "Server Waypoint",

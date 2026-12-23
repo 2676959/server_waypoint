@@ -19,16 +19,16 @@
 
 Save useful places, share them with other players and find your way back. Server Waypoint works on Fabric, Forge, NeoForge, Paper, Folia and Purpur. An optional Velocity plugin connects waypoints across servers.
 
-**Players can use commands, clickable chat and navigation without installing a client mod.** Install the client mod for a waypoint manager, in-world markers and map mod integration. You can also use it in singleplayer.
+**Players can use commands, clickable chat and navigation without installing a client mod.** On supported servers, open the waypoint manager with `/wp ui`. Install the client mod for Local waypoints, in-world markers and map mod integration. You can also use it in singleplayer.
 
-This guide covers **4.0.0**. Read the [changelog](CHANGELOG.md) for new features and upgrade notes.
+This guide covers the current source tree. Read the [changelog](CHANGELOG.md) for new features and upgrade notes.
 
 **New in 4.1.0:** use `/wp navigate <dimension> <list> <waypoint> world_marker` for an in-world marker without the client mod or a resource pack. It shows your target's initials, distance and optional item icon, visible only to you. Set its size with `/wp navigate config world_marker size 1.5` or its projection distance with `/wp navigate config world_marker distance 8`. See the [server-side world marker guide](docs/features/world-marker/README.md) for defaults, limits and how it differs from client markers.
 
 ## What you can do
 
 - Keep shared waypoints in named lists, with colours, icons and descriptions.
-- Browse, add and edit waypoints through clickable chat or the client waypoint manager.
+- Browse, add and edit waypoints in chat, in server dialogs or in the client manager.
 - Navigate with a compass, map, boss bar, action bar or floating label.
 - Sync waypoints to Xaero's Minimap or supported VoxelMap builds, and upload your own map waypoints to the server.
 - Use Xaero's World Map menus to add or edit server waypoints.
@@ -36,10 +36,12 @@ This guide covers **4.0.0**. Read the [changelog](CHANGELOG.md) for new features
 
 ## Feature availability by Minecraft version
 
-These ranges apply to the supported **4.0.0** builds. Always use the JAR for your Minecraft version and platform; a feature's range does not add support for versions without a matching build.
+Use the JAR for your Minecraft version and platform. The server dialogs below are in development builds.
 
 | Feature | Platform | Available Minecraft versions | Unavailable versions or limitations |
 | --- | --- | --- | --- |
+| Server waypoint manager (`/wp ui`) | Fabric, Forge, NeoForge | 1.21.6–1.21.11 and 26.1–26.4 (NeoForge through 26.3) | Older builds keep the chat menu. |
+| Server waypoint manager (`/wp ui`) | Paper | 1.21.7–1.21.11 and 26.1–26.4, including 26.4.1 | Use the 1.21.7–1.21.8 JAR for those two versions. Paper 1.21–1.21.6 keeps the chat menu. |
 | Waypoint item icons in chat | Fabric, Forge, NeoForge, Paper/Folia/Purpur | 1.21.9 and later, within each platform's supported versions | Before 1.21.9, waypoints use text or initials. Only mapped vanilla item/block textures appear as chat icons; custom and VoxelMap icons use text or initials. |
 | Player heads in chat feedback | Fabric, Forge, NeoForge, Paper/Folia/Purpur | 1.21.9 and later, within each platform's supported versions | Before 1.21.9, feedback uses text without player heads. |
 | Text-display entity navigation (`text_display`, the floating label) | Fabric, Forge, NeoForge, Paper/Folia/Purpur | Every supported target: Fabric 1.20–26.4, Forge 1.20–26.4, NeoForge 1.20.2–26.3, Paper/Folia/Purpur 1.21–26.4 | No version exclusions within the supported targets. |
@@ -47,7 +49,7 @@ These ranges apply to the supported **4.0.0** builds. Always use the JAR for you
 | VoxelMap sync, upload and editing | Forge client | 1.21.11, 26.1–26.1.2, 26.2, 26.3 | Unavailable on supported Forge versions before 1.21.11 and on 26.4. Requires VoxelMap-Updated and the Server Waypoint client mod. |
 | VoxelMap sync, upload and editing | NeoForge client | 1.21.2–1.21.4, 1.21.11, 26.1–26.1.2, 26.2, 26.3 | Unavailable on 1.20.2–1.21.1 and 1.21.5–1.21.10. Requires VoxelMap-Updated and the Server Waypoint client mod. |
 
-Chat icons, player heads and text-display navigation do not require the client mod. The waypoint manager, in-world client markers and Xaero integrations are available on every supported client-mod target; Xaero's World Map actions also require Xaero's Minimap. These client features can connect to a server running any supported backend, including Paper, Folia or Purpur.
+Chat icons, player heads and text-display navigation do not require the client mod. The client waypoint manager, in-world client markers and Xaero integrations are available on every supported client-mod target; Xaero's World Map actions also require Xaero's Minimap. These client features can connect to a server running any supported backend, including Paper, Folia or Purpur.
 
 ## Your first waypoint
 
@@ -63,6 +65,14 @@ Chat icons, player heads and text-display navigation do not require the client m
 4. Use the waypoint's edit buttons to change its name, colour, description or icon. Removing a waypoint gives you a **Restore** link that works once within 10 minutes.
 
 Use quotes for names with spaces, such as `"Village square"`. Run `/wp help` whenever you need examples.
+
+## Manage waypoints without a client mod
+
+Run `/wp ui` or choose **Manager** in `/wp`. Pick **Shared** for the server or **Private** for your own waypoints. Choose **Browse** to select a dimension and list, or enter a name and press **Search**. Select a waypoint to see its details and available actions. Use **Back** to return to the same results.
+
+**Advanced** keeps your edits while you switch forms. Saving a copy from Private to Shared asks you to confirm the destination and coordinates before other players can see it. If a list changes while you edit, **Reload** opens the saved version and discards your draft.
+
+With cross-server access, choose **Remote**, then a server. Search its shared waypoints, sort by name or colour and select **Teleport** if available. You can still read stale results while the server refreshes. See the [dialog guide](docs/features/dialog-ui/README.md) for controls and permissions.
 
 ## Use the client waypoint manager
 

@@ -16,24 +16,20 @@ import _959.server_waypoint.dialog.WaypointDialogs.Selection;
 import _959.server_waypoint.text.chat.DimensionStyle;
 import _959.server_waypoint.text.chat.ListQuery;
 import _959.server_waypoint.text.chat.Viewer;
-import _959.server_waypoint.text.feedback.PickerScreens;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
-import java.util.function.IntFunction;
 
 import static _959.server_waypoint.text.FormattedTextHelper.plainText;
 import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.Component.translatable;
 
 /** Built inside the current collection scope. Only immutable routes survive the request. */
-public final class WaypointBrowser {
-    public sealed interface View permits Dimensions, Lists, Results, Sort, Details, WaypointEditor.Route {
+public final class WaypointBrowser extends BrowserPage {
+    public sealed interface View permits Dimensions, Lists, Results, Sort, Details, RemoteBrowser.Route, WaypointEditor.Route {
         default String search() {
             return "";
         }
@@ -62,17 +58,14 @@ public final class WaypointBrowser {
     private final WaypointFilesManagerCore files;
     private final DimensionStyle dims;
     private final Map<String, String> loadedDimensions;
-    private final int limit;
     private final boolean canCopy;
-    private final List<Component> body = new ArrayList<>();
-    private final List<Button> buttons = new ArrayList<>();
 
     public WaypointBrowser(WaypointFilesManagerCore files, Viewer viewer, Map<String, String> loadedDimensions,
                            int limit, boolean canCopy) {
+        super(limit);
         this.files = files;
         this.loadedDimensions = loadedDimensions;
         this.dims = DimensionStyle.local(viewer, loadedDimensions);
-        this.limit = limit;
         this.canCopy = canCopy;
     }
 
@@ -159,7 +152,7 @@ public final class WaypointBrowser {
         if (view.list != null) path = path.append(text(" / " + identifier(view.list)));
         body.add(path);
         if (filter.searching()) body.add(translatable("wp.search.results", text(filter.search())));
-        body.add(sortLabel(filter));
+        body.add(sortLabel(filter, false));
         if (count == 0) {
             body.add(filter.searching() ? translatable("wp.search.none", text(filter.search()))
                     : translatable("wp.list.empty.sentence"));
@@ -198,12 +191,6 @@ public final class WaypointBrowser {
         controls(page, count, next -> here.with(filter.withPage(next)), view.back);
     }
 
-    private static Component sortLabel(ListQuery query) {
-        if (query.sort() == SortMode.DEFAULT) return translatable("wp.sort.default.saved");
-        return translatable("wp.sort." + query.sort().name().toLowerCase(Locale.ROOT)
-                + (query.descending() ? ".descending" : ".ascending"));
-    }
-
     private void sort(Results back) {
         body.add(translatable("wp.sort"));
         for (SortMode mode : SortMode.values()) {
@@ -212,11 +199,7 @@ public final class WaypointBrowser {
                 body.add(translatable("wp.sort.distance.unavailable", dimensionName(back.dimension)));
                 continue;
             }
-            ListQuery ascending = back.query.withSort(mode);
-            buttons.add(new Button(Action.SORT, sortLabel(ascending), back.with(ascending)));
-            if (mode != SortMode.DEFAULT) {
-                buttons.add(new Button(Action.SORT, sortLabel(ascending.reversed()), back.with(ascending.reversed())));
-            }
+            sortOptions(mode, back.query, false, back::with);
         }
         buttons.add(new Button(Action.BACK, back));
     }
@@ -258,15 +241,7 @@ public final class WaypointBrowser {
                 body.add(translatable("wp.dialog.target_changed"));
             }
             SimpleWaypoint waypoint = target.waypoint;
-            body.add(name(waypoint.displayName(), view.name));
-            property("initials", text(waypoint.initials()));
-            property("position", text(DimensionStyle.coordinates(waypoint.pos())));
-            property("color", PickerScreens.colorValue(waypoint.rgb()));
-            property("yaw", PickerScreens.yawValue(waypoint.yaw()));
-            property("visibility", translatable(waypoint.global() ? "wp.visibility.global" : "wp.visibility.local"));
-            if (waypoint.icon() != null) property("icon", text(waypoint.icon().toString()));
-            if (!waypoint.keywords().isEmpty()) property("keywords", text(String.join(", ", waypoint.keywords())));
-            if (!waypoint.description().isBlank()) property("description", text(plainText(waypoint.description())));
+            properties(waypoint);
 
             boolean navigate = dims.viewer().can(Viewer.Permission.NAVIGATE);
             boolean teleport = dims.viewer().can(Viewer.Permission.TP);
@@ -289,25 +264,5 @@ public final class WaypointBrowser {
             }
         }
         buttons.add(new Button(Action.BACK, view.back));
-    }
-
-    private void property(String key, Component value) {
-        body.add(translatable("wp.details.property", translatable("wp.details." + key), value));
-    }
-
-    private int page(int requested, int size) {
-        return Math.min(requested, Math.max(1, (size + limit - 1) / limit));
-    }
-
-    private <T> List<T> slice(List<T> items, int page) {
-        return items.subList((page - 1) * limit, Math.min(page * limit, items.size()));
-    }
-
-    private void controls(int page, int size, IntFunction<View> go, @Nullable View back) {
-        int pages = (size + limit - 1) / limit;
-        if (pages > 1) body.add(translatable("wp.page.of", text(page), text(pages)));
-        if (page > 1) buttons.add(new Button(Action.PREVIOUS, go.apply(page - 1)));
-        if (page < pages) buttons.add(new Button(Action.NEXT, go.apply(page + 1)));
-        buttons.add(new Button(Action.BACK, back));
     }
 }

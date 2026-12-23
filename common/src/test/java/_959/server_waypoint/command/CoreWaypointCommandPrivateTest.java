@@ -9,17 +9,23 @@ import _959.server_waypoint.command.permission.PermissionStringKeys;
 import _959.server_waypoint.config.Config;
 import _959.server_waypoint.crossserver.CatalogExportPolicy;
 import _959.server_waypoint.crossserver.RemoteCatalogSnapshot;
+import _959.server_waypoint.crossserver.RemoteCatalogState;
+import _959.server_waypoint.crossserver.RemoteListSnapshot;
 import _959.server_waypoint.crossserver.RemoteRevision;
 import _959.server_waypoint.crossserver.RemoteServerId;
+import _959.server_waypoint.crossserver.RemoteWaypointSnapshot;
 import _959.server_waypoint.crossserver.catalog.CatalogCacheLimits;
 import _959.server_waypoint.crossserver.catalog.CatalogIndex;
+import _959.server_waypoint.crossserver.catalog.CatalogReceiver;
 import _959.server_waypoint.crossserver.catalog.RemoteCatalogStore;
+import _959.server_waypoint.crossserver.handoff.RemoteTeleportInitiator;
 import _959.server_waypoint.crossserver.protocol.ApplicationCodec;
 import _959.server_waypoint.crossserver.protocol.ApplicationEnvelope;
 import _959.server_waypoint.crossserver.protocol.ApplicationMessage;
 import _959.server_waypoint.crossserver.protocol.ProtocolLimits;
 import _959.server_waypoint.crossserver.transport.TcpChannel;
 import _959.server_waypoint.crossserver.transport.TransportMode;
+import _959.server_waypoint.dialog.RemoteBrowser;
 import _959.server_waypoint.dialog.WaypointDialogs;
 import _959.server_waypoint.dialog.WaypointDraft.Field;
 import _959.server_waypoint.dialog.WaypointDialogs.Action;
@@ -74,6 +80,9 @@ class CoreWaypointCommandPrivateTest {
     private WaypointServerCore server;
     private CommandDispatcher<TestSource> dispatcher;
     private NavigationService<Object> navigation;
+    private final List<RemoteTeleportInitiator.Selection> requests = new ArrayList<>();
+    private final CatalogIndex index = new CatalogIndex(CatalogCacheLimits.DEFAULT);
+    private final RemoteServerId remote = new RemoteServerId("survival");
     private int teleports;
     private CompletableFuture<Boolean> arrival = CompletableFuture.completedFuture(true);
     private WaypointPos destination;
@@ -178,6 +187,7 @@ class CoreWaypointCommandPrivateTest {
         dispatcher = new CommandDispatcher<>();
         uploads = command.uploads;
         dialogs = command.enableDialogs(player -> source, screens::put);
+        command.setRemoteTeleportInitiator((actor, target, callback) -> requests.add(target));
         command.register(dispatcher);
     }
 
@@ -1021,14 +1031,17 @@ class CoreWaypointCommandPrivateTest {
         assertTrue(body().contains("Only empty lists"));
     }
 
-    @Test void remoteRequiresCatalogAndListGrantAndExplainsStalenessOnlyToTravelers() throws Exception {
-        grants.put("server_waypoint.command.remote.tp", true);
-        run("ui");
-        assertFalse(choices().contains(Action.REMOTE));
-        var index = new CatalogIndex(CatalogCacheLimits.DEFAULT);
-        var remote = new RemoteServerId("survival");
-        var revision = new RemoteRevision(1);
-        var snapshot = new RemoteCatalogSnapshot(remote, revision, Map.of(), java.time.Instant.EPOCH);
+    private void publishRemote(int catalog, int listRevision, int x) throws Exception {
+        publishRemote(index, remote, catalog, listRevision, x);
+    }
+
+    private void publishRemote(CatalogIndex index, RemoteServerId remote, int catalog, int listRevision, int x) throws Exception {
+        var revision = new RemoteRevision(catalog);
+        var base = new RemoteWaypointSnapshot("Camp", "C", new WaypointPos(x, 70, 12), 0xFFAA00,
+                45, true, List.of("home"), "Mountain", null);
+        var list = new RemoteListSnapshot("Houses", new RemoteRevision(listRevision), Map.of("Base", base, "Arena", base));
+        var snapshot = new RemoteCatalogSnapshot(remote, revision, Map.of("custom:world", Map.of("Homes", list)),
+                java.time.Instant.EPOCH);
         byte[] bytes = new ApplicationCodec(ProtocolLimits.DEFAULT).encodeCatalog(snapshot);
         var request = UUID.randomUUID();
         index.connected(remote, this, TransportMode.NOISE_KK, ProtocolLimits.DEFAULT);
@@ -1039,29 +1052,147 @@ class CoreWaypointCommandPrivateTest {
                 new ApplicationMessage.CatalogSnapshot(remote, revision, UUID.randomUUID(), 0, bytes.length,
                         new ApplicationMessage.Bytes(bytes))), snapshot));
         server.setRemoteCatalogStore(new RemoteCatalogStore(index));
+    }
+
+    private void remoteDetails() throws Exception {
+        grants.put("server_waypoint.command.remote.tp", true);
+        publishRemote(3, 1, 42);
         run("ui");
         click(Action.REMOTE);
-        assertEquals(List.of(Action.SERVERS, Action.BACK), choices());
-        assertTrue(screens.get(alice).body().isEmpty());
-        click(Action.SERVERS);
-        assertTrue(ChatAssert.render(messages.get(0)).contains("Survival"));
+        click(Action.SERVER);
+        click(Action.DETAILS);
+    }
+
+    @Test void remotePickerFiltersUnavailableServersAndRestoresSearchSortAndPage() throws Exception {
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"defaultPageLimit\":1}", Config.class);
+        index.connected(new RemoteServerId("offline"), this, TransportMode.NOISE_KK, ProtocolLimits.DEFAULT);
+        server.setRemoteCatalogStore(new RemoteCatalogStore(index));
+        run("ui");
+        assertFalse(choices().contains(Action.REMOTE));
+        publishRemote(3, 1, 42);
+        run("ui");
+        click(Action.REMOTE);
+        assertEquals(List.of(Action.SERVER, Action.BACK), choices());
+        clickLabel("Survival (survival)");
+        reply(alice, id(Action.SEARCH), "home");
+        click(Action.SORT);
+        assertEquals(List.of("Published order", "A to Z", "Z to A", "By hue", "Hue reversed", "Back"), labels());
+        clickLabel("Z to A");
+        assertTrue(labels().get(0).contains("Base"));
+        click(Action.NEXT);
+        var second = labels();
+        assertTrue(second.get(0).contains("Arena"));
+        click(Action.DETAILS);
+        assertTrue(body().contains("42, 70, 12") && body().contains("Mountain") && body().contains("custom:world"));
+        assertEquals(List.of(Action.BACK), choices());
+        click(Action.BACK);
+        assertEquals(second, labels());
+        assertEquals("home", screens.get(alice).search());
+        assertTrue(body().contains("Page 2 of 2"));
+        click(Action.BACK);
+        click(Action.BACK);
+        assertEquals(WaypointDialogs.Page.PICKER, screens.get(alice).page());
+        assertTrue(messages.isEmpty());
+    }
+
+    @Test void remoteRechecksCatalogAndListBeforeOneExactHandoff() throws Exception {
+        remoteDetails();
+        assertEquals(List.of(Action.TELEPORT, Action.BACK), choices());
+        publishRemote(4, 1, 42);
+        click(Action.TELEPORT);
+        assertTrue(requests.isEmpty());
+        assertTrue(body().contains("Review"));
+        publishRemote(5, 2, 87);
+        click(Action.TELEPORT);
+        assertTrue(requests.isEmpty());
+        assertTrue(body().contains("87, 70, 12"));
+        String travel = id(Action.TELEPORT);
+        reply(bob, travel, null);
+        assertTrue(requests.isEmpty());
+        reply(alice, travel, null);
+        reply(alice, travel, null);
+        assertEquals(1, requests.size());
+        var target = requests.get(0);
+        assertEquals(remote, target.key().serverId());
+        assertEquals("custom:world", target.key().dimensionName());
+        assertEquals("Homes", target.key().listName());
+        assertEquals("Arena", target.key().waypointName());
+        assertEquals(new RemoteRevision(5), target.catalogRevision());
+        assertEquals(new RemoteRevision(2), target.listRevision());
+        assertEquals(0, teleports);
+    }
+
+    @Test void remoteRejectsDifferentListRevisionEvenAtSameCatalogRevision() throws Exception {
+        remoteDetails();
+        publishRemote(new CatalogIndex(CatalogCacheLimits.DEFAULT), remote, 3, 2, 91);
+        click(Action.TELEPORT);
+        assertTrue(requests.isEmpty());
+        assertTrue(body().contains("91, 70, 12"));
+        assertTrue(body().contains("Waypoints on Survival (survival) changed"));
+    }
+
+    @Test void remotePickerPagesDistinguishMatchingServersAndDropExpiredSelections() throws Exception {
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"defaultPageLimit\":1}", Config.class);
+        var other = new RemoteServerId("creative");
+        publishRemote(index, other, 3, 1, 20);
+        publishRemote(3, 1, 42);
+        var snapshot = server.remoteCatalogStore().snapshot().get(remote).snapshot();
+        var denied = new CatalogReceiver.View(snapshot, RemoteCatalogState.UNAUTHORIZED, "Denied",
+                TransportMode.NOISE_KK, "minecraft:compass");
+        assertFalse(RemoteBrowser.readable(denied));
+        run("ui");
+        click(Action.REMOTE);
+        assertEquals("Survival (creative)", labels().get(0));
+        click(Action.NEXT);
+        clickLabel("Survival (survival)");
+        reply(alice, id(Action.SEARCH), "absent");
+        assertTrue(body().contains("Nothing matches"));
+        click(Action.CLEAR);
+        click(Action.DETAILS);
+        assertTrue(body().contains("42, 70, 12"));
+        click(Action.BACK);
+        click(Action.BACK);
+        assertEquals("Survival (survival)", labels().get(0));
+        click(Action.SERVER);
+        index.expire(remote);
+        click(Action.DETAILS);
+        assertEquals(List.of(Action.SERVER, Action.BACK), choices());
+        assertEquals("Survival (creative)", labels().get(0));
+        assertFalse(body().contains("Mountain"));
+    }
+
+    @Test void remoteStaleRemainsReadableUntilExpiryAndDenialsHideTravel() throws Exception {
+        remoteDetails();
         index.disconnected(remote, this);
-        run("ui");
-        click(Action.REMOTE);
-        assertEquals(List.of(Component.translatable("wp.dialog.remote_stale")), screens.get(alice).body());
+        click(Action.TELEPORT);
+        assertTrue(body().contains("Mountain") && body().contains("Teleport is unavailable"));
+        assertEquals(List.of(Action.BACK), choices());
         grants.put("server_waypoint.command.remote.tp", false);
         click(Action.BACK);
-        click(Action.REMOTE);
-        assertTrue(screens.get(alice).body().isEmpty());
+        click(Action.DETAILS);
+        assertFalse(body().contains("Teleport"));
+        assertEquals(List.of(Action.BACK), choices());
+        index.expire(remote);
+        click(Action.BACK);
+        assertFalse(choices().contains(Action.REMOTE));
+        assertFalse(body().contains("Mountain"));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test void remoteRevocationWhileDetailsAreOpenNeverInitiatesTravel() throws Exception {
+        remoteDetails();
+        grants.put("server_waypoint.command.remote.tp", false);
+        click(Action.TELEPORT);
+        assertEquals(List.of(Action.BACK), choices());
+        assertFalse(body().contains("Teleport"));
+        grants.put("server_waypoint.command.remote.tp", true);
+        click(Action.BACK);
+        click(Action.DETAILS);
         grants.put("server_waypoint.command.remote.list", false);
-        click(Action.SERVERS);
+        click(Action.TELEPORT);
         assertFalse(choices().contains(Action.REMOTE));
-        assertEquals(1, messages.size());
-        grants.put("server_waypoint.command.remote.list", true);
-        run("ui");
-        server.setRemoteCatalogStore(RemoteCatalogStore.empty());
-        click(Action.REMOTE);
-        assertFalse(choices().contains(Action.REMOTE));
+        assertFalse(body().contains("Mountain"));
+        assertTrue(requests.isEmpty());
     }
 
     @AfterEach void tearDown() {

@@ -126,6 +126,7 @@
     "wp.dialog.yaw": "Introduce un número entero para la orientación.",
     "wp.dialog.saved": "Guardado.",
     "wp.dialog.removed": "Eliminado.",
+    "wp.dialog.remote_changed": "Los puntos de ruta de {0} han cambiado. Revisa el destino antes de viajar.",
     "wp.dialog.target_changed": "La lista ha cambiado. Revisa el destino antes de viajar.",
     "wp.dialog.private_command": "Usa /wp private con un punto de ruta o una lista que conozcas.",
   "wp.menu.title": "Server Waypoint",

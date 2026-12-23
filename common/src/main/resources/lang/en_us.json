@@ -127,6 +127,7 @@
     "wp.dialog.yaw": "Enter a whole number for yaw.",
     "wp.dialog.saved": "Saved.",
     "wp.dialog.removed": "Removed.",
+    "wp.dialog.remote_changed": "Waypoints on {0} changed. Review the destination before traveling.",
     "wp.dialog.target_changed": "This list changed. Review the destination before traveling.",
     "wp.dialog.private_command": "Use /wp private with a known waypoint or list.",
   "wp.menu.title": "Server Waypoint",

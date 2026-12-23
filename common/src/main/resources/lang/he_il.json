@@ -126,6 +126,7 @@
     "wp.dialog.yaw": "יש להזין מספר שלם עבור זווית הכיוון.",
     "wp.dialog.saved": "נשמר.",
     "wp.dialog.removed": "הוסר.",
+    "wp.dialog.remote_changed": "נקודות הציון בשרת {0} השתנו. יש לבדוק את היעד לפני היציאה.",
     "wp.dialog.target_changed": "הרשימה השתנתה. יש לבדוק את היעד לפני היציאה.",
     "wp.dialog.private_command": "יש להשתמש בפקודה /wp private עם שם ידוע של נקודת ציון או רשימה.",
   "wp.menu.title": "Server Waypoint",
