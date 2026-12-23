@@ -1041,6 +1041,24 @@ class CoreWaypointCommandPrivateTest {
         assertTrue(bobChat.isEmpty());
     }
 
+    @Test void stalePrivateAddTakesPrecedenceOverQuotaUntilReload() throws Exception {
+        WaypointServerCore.CONFIG = new Gson().fromJson("{\"privateWaypoints\":{\"maxWaypointsPerPlayer\":2}}", Config.class);
+        add();
+        openPrivateList();
+        click(Action.ADD);
+        run("private add overworld Homes position Other O red 0 false");
+        privateUpdates.clear();
+        submit(Action.SAVE, Map.of(Field.ID, "Third"));
+        assertEquals(List.of(Action.RELOAD), choices());
+        assertEquals(Action.BACK_LIST, screens.get(alice).exit().action());
+        assertEquals("Third", fields().get(Field.ID));
+        submit(Action.RELOAD, Map.of());
+        submit(Action.SAVE, Map.of(Field.ID, "Third"));
+        assertTrue(body().contains("limit"), body());
+        assertNull(waypoint(alice, "Third"));
+        assertTrue(privateUpdates.isEmpty());
+    }
+
     @Test void privateQuotaKeepsDraftAndDiscardLeavesStorageUntouched() throws Exception {
         add();
         WaypointServerCore.CONFIG = new Gson().fromJson("{\"privateWaypoints\":{\"maxWaypointsPerPlayer\":1}}", Config.class);

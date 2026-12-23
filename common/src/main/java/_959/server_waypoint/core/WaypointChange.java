@@ -41,6 +41,10 @@ public record WaypointChange(EditTarget target, @Nullable WaypointListRevision e
         }
     }
 
+    public boolean matchesRevision(@Nullable WaypointList current) {
+        return Objects.equals(expected, current == null ? null : current.revision());
+    }
+
     Result apply(WaypointFileManager file) {
         String name = target.listIdentifier();
         WaypointList current = file.getWaypointListByName(name);
@@ -49,7 +53,7 @@ public record WaypointChange(EditTarget target, @Nullable WaypointListRevision e
             var result = file.addWaypointListIfAbsent(name, create.displayName, false);
             return new Result(SUCCESS, result.waypointList().deepCopy(), null, null);
         }
-        if (!Objects.equals(expected, current == null ? null : current.revision())) {
+        if (!matchesRevision(current)) {
             return Result.rejected(STALE_REVISION);
         }
         if (operation instanceof Add add) {

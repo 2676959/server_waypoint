@@ -288,7 +288,8 @@ public final class PrivateWaypointStore implements AutoCloseable {
             String dimension = change.target().dimensionName();
             WaypointList list = list(dimension, change.target().listIdentifier());
             if (change.operation() instanceof WaypointChange.CreateList && list == null) checkGrowth(false, true);
-            if (change.operation() instanceof WaypointChange.Add add
+            // The owner gate keeps this revision stable. Let the commit report stale drafts first.
+            if (change.operation() instanceof WaypointChange.Add add && change.matchesRevision(list)
                     && (list == null || list.getWaypointByName(add.waypoint().name()) == null)) {
                 checkGrowth(true, list == null);
             }
