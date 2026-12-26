@@ -13,7 +13,7 @@ Players can open the server’s waypoint manager with `/wp ui` or a button in th
 
 ## Implementation stages
 
-Work through these stages in order. Verify each result before building on it. See the [dialog validation notes](../features/dialog-ui/validation/2026-12-22-dialogs.md) for completed checks.
+Work through these stages in order. Verify each result before building on it. See the [dialog validation notes](../validation/2026-12-22-dialogs.md) for completed checks.
 
 ### 1. Verify native dialogs on all four platforms
 

@@ -4,6 +4,7 @@
 - [Client loading](client-loading/) — production startup failures, loader API boundaries and validation evidence.
 - [Command feedback](command-feedback/) — `/wp` chat feedback: menu, lists, details, pickers, remote browsing and console output.
 - [Cross-server waypoints](cross-server/) — discovery and teleportation over Velocity.
+- [Native waypoint dialogs](dialog-ui/) — the server-side `/wp ui` manager for vanilla clients, design plans and compatibility checks.
 - [GUI tooltips](gui-tooltips/) — themed tooltips in the mod's screens: surface, scheduling, placement and layering.
 - [Jar packaging](jar-packaging/) — what each release jar ships, the `cross-server` module boundary and the release gate's content checks.
 - [Private and local waypoints](private-waypoint/) — owner-only server collections, independent client profiles, collection views, and explicit copying.

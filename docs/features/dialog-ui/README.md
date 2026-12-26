@@ -47,6 +47,7 @@ The server checks permissions when you open a screen and again when you act. Den
 
 ## Implementation and checks
 
-- [Server-side waypoint manager plan](../../plans/2026-12-21-server-side-waypoint-manager.md)
+- [Native waypoint dialog redesign plan](plans/2026-12-25-native-waypoint-dialog-redesign.md)
+- [Server-side waypoint manager plan](plans/2026-12-21-server-side-waypoint-manager.md)
 - [Platform and interaction checks](validation/2026-12-22-dialogs.md)
 - [Compatibility matrix](validation/2026-12-23-compatibility.md)
